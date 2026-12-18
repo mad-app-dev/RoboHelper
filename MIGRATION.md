@@ -55,7 +55,8 @@ Order of work: ai-bridge, robo-core, application, Windows, Linux, macOS.
 
 ## Not verified
 
-- macOS: built and tested by CI only; never run.
+- macOS: never run, and not yet built on a Mac. The code passes clippy for the macOS target
+  with TLS left out; CI has a macOS job, which GitHub had not run when this was written.
 - Linux: run on Ubuntu 22.04 with a virtual X server and the Openbox window manager, not on
   a GNOME or KDE desktop.
 - Wayland: not run.
