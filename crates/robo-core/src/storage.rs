@@ -24,6 +24,10 @@ impl Storage {
         &self.directory
     }
 
+    pub fn exists(&self, name: &str) -> bool {
+        self.directory.join(name).exists()
+    }
+
     pub fn read(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.directory.join(name)).ok()
     }
@@ -52,6 +56,7 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("robo-core-test-{}", std::process::id()));
         let storage = Storage::new(&directory);
         assert_eq!(storage.read(SETTINGS), None);
+        assert!(!storage.exists(SETTINGS));
         storage.write(SETTINGS, "one").unwrap();
         storage.write(SETTINGS, "two").unwrap();
         assert_eq!(storage.read(SETTINGS).as_deref(), Some("two"));

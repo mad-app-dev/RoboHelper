@@ -95,9 +95,6 @@ impl Services {
 
     /// Returns the size of the content.
     pub fn ui(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) -> Vec2 {
-        if ui.input(|i| i.key_pressed(Key::Escape)) {
-            out.push(Command::Close);
-        }
         CentralPanel::default()
             .show(ui, |ui| {
                 let used = ui.vertical(|ui| self.form(ui, shared, out)).response.rect;

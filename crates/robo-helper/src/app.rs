@@ -195,12 +195,24 @@ impl App {
             }
         }
 
-        // Written at once, so that the files exist for whoever looks for them.
-        let first_run = self.storage.read(storage::SETTINGS).is_none();
-        self.save_settings();
-        self.save_buttons(ButtonKind::Text);
-        self.save_buttons(ButtonKind::Image);
-        self.save_services();
+        // Written at once, so that the files exist for whoever looks for them. A file that
+        // is there is left alone until something is saved: it may have been edited by
+        // hand, with a mistake its owner wants to correct.
+        let first_run = !self.storage.exists(storage::SETTINGS);
+        if first_run {
+            self.save_settings();
+        }
+        for (kind, file) in [
+            (ButtonKind::Text, storage::BUTTONS),
+            (ButtonKind::Image, storage::IMAGE_BUTTONS),
+        ] {
+            if !self.storage.exists(file) {
+                self.save_buttons(kind);
+            }
+        }
+        if !self.storage.exists(storage::SERVICES) {
+            self.save_services();
+        }
         refresh_autostart();
         self.configure_monitor();
 
@@ -315,7 +327,7 @@ impl App {
     fn text_hotkey(&mut self) {
         if self.flow.window().is_some() {
             self.end_flow();
-        } else if matches!(self.flow, Flow::Idle) {
+        } else if matches!(self.flow, Flow::Idle) && self.selector.is_none() {
             self.capture(false, true);
         }
     }

@@ -144,9 +144,6 @@ impl ButtonsView {
 
     /// Returns the size of the content.
     pub fn ui(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) -> Vec2 {
-        if self.dialog.is_none() && ui.input(|i| i.key_pressed(Key::Escape)) {
-            out.push(Command::Close);
-        }
         let size = CentralPanel::default()
             .show(ui, |ui| {
                 let used = ui
