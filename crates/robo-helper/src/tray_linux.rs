@@ -88,8 +88,9 @@ impl Tray {
             entries: entries(shared),
             report: Arc::new(report),
         };
+        // At login the panel that shows tray icons may start after this program does.
         let handle = runtime
-            .block_on(item.spawn())
+            .block_on(item.assume_sni_available(true).spawn())
             .map_err(|error| error.to_string())?;
         Ok(Self {
             handle,
