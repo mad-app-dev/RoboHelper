@@ -6,6 +6,7 @@ pub mod gesture;
 pub mod hotkey;
 pub mod i18n;
 pub mod icons;
+pub mod input;
 pub mod keys;
 pub mod lasso;
 pub mod region;
