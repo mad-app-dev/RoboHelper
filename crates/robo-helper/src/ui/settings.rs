@@ -1,5 +1,7 @@
 //! The settings window. It edits a copy: nothing takes effect until saved.
 
+use std::time::{Duration, Instant};
+
 use ai_bridge::{ModelInfo, ProviderKind, ProxyKind, Service};
 use egui::{Align, Button, CentralPanel, Frame, Key, Layout, Modal, Panel, RichText, Ui, Vec2};
 use robo_core::config::DEFAULT_FILE_NAME;
@@ -109,7 +111,13 @@ pub struct SettingsView {
     autostart: bool,
     capabilities: Capabilities,
     dialog: Option<Dialog>,
+    /// When a shortcut was last recorded or abandoned.
+    recorded_at: Option<Instant>,
 }
+
+/// The key that ended a recording reaches the window too, possibly after the recorder
+/// reported it.
+const RECORDED_KEY_LAG: Duration = Duration::from_millis(300);
 
 impl SettingsView {
     pub fn new(
@@ -138,6 +146,7 @@ impl SettingsView {
             autostart,
             capabilities,
             dialog: None,
+            recorded_at: None,
         };
         for images in [false, true] {
             view.adopt(images);
@@ -268,6 +277,7 @@ impl SettingsView {
             return;
         };
         self.dialog = None;
+        self.recorded_at = Some(Instant::now());
         if let Some(hotkey) = hotkey {
             self.set_slot(slot, hotkey);
         }
@@ -311,7 +321,10 @@ impl SettingsView {
 
     /// Returns the height the whole form would take.
     pub fn ui(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) -> f32 {
-        if self.dialog.is_none() && ui.input(|i| i.key_pressed(Key::Escape)) {
+        let just_recorded = self
+            .recorded_at
+            .is_some_and(|at| at.elapsed() < RECORDED_KEY_LAG);
+        if self.dialog.is_none() && !just_recorded && ui.input(|i| i.key_pressed(Key::Escape)) {
             out.push(Command::Close);
         }
         // A service that never listed its models is asked once.

@@ -141,6 +141,23 @@ impl Win {
         window.request_redraw();
     }
 
+    /// A window that grew past the bottom of the screen is moved up.
+    fn keep_on_screen(&self, event_loop: &ActiveEventLoop) {
+        let window = self.host.window();
+        let Ok(origin) = window.outer_position() else {
+            return;
+        };
+        let unit = window.scale_factor() / desktop_scale(window.scale_factor());
+        let desktop = |value: f64| (value / unit) as i32;
+        let (x, y) = (desktop(origin.x.into()), desktop(origin.y.into()));
+        let height = desktop(window.outer_size().height.into());
+        let (area, _) = area(event_loop, (x, y));
+        let top = lifted(y, height, area);
+        if top != y {
+            window.set_outer_position(desktop_position(x, top));
+        }
+    }
+
     /// Redraws, but no sooner than `interval` after the previous frame.
     pub fn redraw_after(&mut self, interval: Duration) {
         let due = self.host.painted_at + interval;
@@ -305,6 +322,11 @@ fn area(event_loop: &ActiveEventLoop, pointer: (i32, i32)) -> (Rect, f64) {
         .copied()
         .unwrap_or((Rect::new(0, 0, 1280, 720), 1.0));
     (platform::work_area(pointer).unwrap_or(rect), scale)
+}
+
+/// The top edge of a window of this height that keeps it inside the area.
+fn lifted(top: i32, height: i32, area: Rect) -> i32 {
+    top.min(area.bottom() - height).max(area.y)
 }
 
 /// The corner to put a window of this size at.
@@ -485,7 +507,11 @@ impl App {
                         .to_logical::<f32>(monitor.scale_factor())
                         .height
                 });
+            let before = win.host.window().outer_size();
             win.fit(wanted, available);
+            if matches!(win.role, Role::Response(_)) && win.host.window().outer_size() != before {
+                win.keep_on_screen(event_loop);
+            }
         }
         for command in commands {
             self.execute(event_loop, id, command);
@@ -510,6 +536,13 @@ mod tests {
         assert_eq!(at((10, 20)), (10, 20));
         assert_eq!(at((950, 790)), (750, 690));
         assert_eq!(at((-50, -50)), (0, 0));
+    }
+
+    #[test]
+    fn a_grown_window_is_moved_up_but_not_off_the_top() {
+        assert_eq!(lifted(100, 200, AREA), 100);
+        assert_eq!(lifted(700, 200, AREA), 600);
+        assert_eq!(lifted(700, 2000, AREA), 0);
     }
 
     #[test]
