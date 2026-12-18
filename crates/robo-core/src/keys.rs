@@ -1,5 +1,5 @@
-//! Key codes. They are PC scan codes (set 1, extended ones prefixed), which is also what
-//! the stored settings hold, and each platform translates its own codes into them.
+//! Key codes. They are the codes the stored settings hold, mostly PC scan codes (set 1,
+//! extended ones prefixed), and each platform translates its own codes into them.
 
 /// A key, independent of the platform.
 pub type KeyCode = u16;
@@ -85,8 +85,12 @@ const TABLE: &[(KeyCode, &str, u16, u16)] = &[
     (0x4D, "NumPad 6", 77, 88), (0x4E, "NumPad +", 78, 69), (0x4F, "NumPad 1", 79, 83),
     (0x50, "NumPad 2", 80, 84), (0x51, "NumPad 3", 81, 85), (0x52, "NumPad 0", 82, 82),
     (0x53, "NumPad .", 83, 65),
+    (0x56, "<>", 86, 10),
     (0x57, "F11", 87, 103), (0x58, "F12", 88, 111),
     (0x5B, "F13", 183, 105), (0x5C, "F14", 184, 107), (0x5D, "F15", 185, 113),
+    (0x63, "F16", 186, 106), (0x64, "F17", 187, 64), (0x65, "F18", 188, 79),
+    (0x66, "F19", 189, 80), (0x67, "F20", 190, 90), (0x68, "F21", 191, NONE),
+    (0x69, "F22", 192, NONE), (0x6A, "F23", 193, NONE), (0x6B, "F24", 194, NONE),
     (0x0E1C, "NumPad Enter", 96, 76), (0xE01D, "Right Ctrl", 97, 62),
     (0x0E35, "NumPad /", 98, 75), (0x0E37, "Print Screen", 99, NONE),
     (0xE038, "Right Alt", 100, 61),
@@ -144,8 +148,18 @@ pub fn to_mac(key: KeyCode) -> Option<u16> {
 pub fn from_windows(scan: u32, extended: bool) -> KeyCode {
     let scan = scan as u16 & 0xFF;
     if !extended {
-        // Pause reports the scan code of Num Lock without the flag.
-        return scan;
+        // Where the scan code is not the stored one.
+        return match scan {
+            // Pause reports the scan code of Num Lock without the flag.
+            0x45 => 0x0E45,
+            // Print Screen with Alt held.
+            0x54 => 0x0E37,
+            // F13 to F24.
+            0x64..=0x66 => scan - 0x09,
+            0x67..=0x6E => scan - 0x04,
+            0x76 => 0x6B,
+            _ => scan,
+        };
     }
     match scan {
         0x1D => RIGHT_CTRL,
@@ -189,6 +203,19 @@ mod tests {
         assert_eq!(to_evdev(C), Some(46));
         assert_eq!(to_mac(V), Some(9));
         assert_eq!(to_mac(0x46), None);
+    }
+
+    #[test]
+    fn windows_scan_codes_become_the_stored_codes() {
+        let scans = (0x64..=0x6E).chain([0x76]);
+        for (scan, number) in scans.zip(13..) {
+            assert_eq!(name(from_windows(scan, false)), format!("F{number}"));
+        }
+        assert_eq!(name(from_windows(0x45, false)), "Pause");
+        assert_eq!(name(from_windows(0x45, true)), "Num Lock");
+        assert_eq!(name(from_windows(0x54, false)), "Print Screen");
+        assert_eq!(from_evdev(185), from_windows(0x66, false));
+        assert_eq!(from_mac(113), from_windows(0x66, false));
     }
 
     #[test]

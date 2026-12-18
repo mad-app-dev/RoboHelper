@@ -1,11 +1,13 @@
 use std::sync::OnceLock;
 
+use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
 use robo_core::input::RawEvent;
 use robo_core::keys::{self, modifier, KeyCode};
 use robo_core::region::{Rect, Screen};
 use windows_sys::Win32::Foundation::{
     GetLastError, LocalFree, ERROR_ALREADY_EXISTS, LPARAM, LRESULT, POINT, WPARAM,
 };
+use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
 };
@@ -27,6 +29,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_SYSKEYDOWN,
 };
+use winit::window::Window;
 
 /// Marks the keystrokes this application sends, so its own hook passes them by.
 const OWN_INPUT: usize = 0x524F_424F;
@@ -193,6 +196,27 @@ pub fn screens() -> Result<Vec<Screen>, String> {
             read().map_err(|error| error.to_string())
         })
         .collect()
+}
+
+/// Turns off the animations the desktop plays when a window appears and closes.
+pub fn without_animation(window: &Window) {
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+        return;
+    };
+    let disabled: i32 = 1;
+    // SAFETY: the handle belongs to a window that exists, and the value is read during
+    // the call with the size given.
+    unsafe {
+        DwmSetWindowAttribute(
+            handle.hwnd.get() as _,
+            DWMWA_TRANSITIONS_FORCEDISABLED as u32,
+            std::ptr::from_ref(&disabled).cast(),
+            std::mem::size_of::<i32>() as u32,
+        )
+    };
 }
 
 /// The window the user is working in.

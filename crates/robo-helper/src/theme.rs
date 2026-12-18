@@ -336,7 +336,10 @@ pub const TEXT_SIZE: f32 = 12.0;
 /// The robot in the chosen colour, on a transparent square.
 pub fn app_icon(rgb: u32, size: u32) -> Vec<u8> {
     let mut pixels = vec![0; (size * size * 4) as usize];
-    let Ok(font) = fontdue::Font::from_bytes(ICON_FONT, fontdue::FontSettings::default()) else {
+    // The font holds thousands of icons and every window asks for this one: read once.
+    static FONT: OnceLock<Option<fontdue::Font>> = OnceLock::new();
+    let read = || fontdue::Font::from_bytes(ICON_FONT, fontdue::FontSettings::default()).ok();
+    let Some(font) = FONT.get_or_init(read) else {
         return pixels;
     };
     let (metrics, coverage) = font.rasterize(icons::glyph(icons::FALLBACK), size as f32);

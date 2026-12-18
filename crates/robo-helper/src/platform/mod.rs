@@ -20,6 +20,8 @@ mod imp;
 pub use imp::clipboard_sequence;
 #[cfg(target_os = "linux")]
 pub use imp::portal_capture;
+#[cfg(windows)]
+pub use imp::without_animation;
 pub use imp::{
     activate, autostart_command, autostart_read, autostart_write, foreground, fullscreen_game,
     held_modifiers, neutralise_menu_key, pointer, protect, reveal, screens, send_key,

@@ -491,7 +491,9 @@ impl App {
         };
         if let Role::Overlay(overlay) = &mut win.role {
             let size = [screen.shot.width() as usize, screen.shot.height() as usize];
-            let picture = egui::ColorImage::from_rgba_unmultiplied(size, screen.shot.as_raw());
+            // A screenshot is opaque, so its colours need no multiplying by alpha:
+            // that takes a noticeable time for millions of pixels.
+            let picture = egui::ColorImage::from_rgba_premultiplied(size, screen.shot.as_raw());
             overlay.texture = Some(win.host.egui.load_texture(
                 "screen",
                 picture,
@@ -499,6 +501,10 @@ impl App {
             ));
         }
         let window = win.host.window();
+        // The picture of the screen has to appear and vanish at once: animated, the
+        // whole screen seems to jolt.
+        #[cfg(windows)]
+        platform::without_animation(window);
         window.set_outer_position(desktop_position(bounds.x, bounds.y));
         let _ = window.request_inner_size(desktop_size(bounds.width, bounds.height));
         #[cfg(target_os = "macos")]
