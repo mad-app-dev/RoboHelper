@@ -72,7 +72,7 @@ The answer cannot be put back into another program there; copy it.
 
 ## Not verified
 
-- macOS: never run, and not yet built on a Mac.
+- macOS: built and tested by CI, but the program has never been run on a Mac.
 - Linux: run on Ubuntu 22.04 with a virtual X server and the Openbox window manager, not on
   a GNOME or KDE desktop.
 - Wayland: not run.
