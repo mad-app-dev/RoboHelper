@@ -52,12 +52,14 @@ impl Graphics {
     }
 }
 
+/// The fields are dropped in this order: the surface and the context go while the window
+/// they belong to still exists.
 pub struct Host {
-    window: Window,
-    surface: Surface<WindowSurface>,
-    context: PossiblyCurrentContext,
     painter: egui_glow::Painter,
     gl: Arc<glow::Context>,
+    surface: Surface<WindowSurface>,
+    context: PossiblyCurrentContext,
+    window: Window,
     pub egui: egui::Context,
     state: egui_winit::State,
     /// Events the application itself wants the next frame to see.
@@ -78,7 +80,7 @@ impl Host {
         let display = config.display();
         let context_attributes = ContextAttributesBuilder::new().build(Some(raw));
         // SAFETY: the window handle is valid for as long as the window, which outlives
-        // the context and the surface (see Drop and the field order).
+        // the context and the surface (see the field order).
         let context = unsafe { display.create_context(config, &context_attributes)? };
         let surface_attributes =
             window.build_surface_attributes(SurfaceAttributesBuilder::default())?;

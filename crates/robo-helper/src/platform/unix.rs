@@ -4,7 +4,7 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 
-use super::{data_directory, RemoteCommand};
+use crate::platform::{data_directory, RemoteCommand};
 
 /// Marks a key kept in the system's keyring.
 const KEPT: &str = "keyring:";

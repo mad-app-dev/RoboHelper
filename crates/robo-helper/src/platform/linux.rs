@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
 
 use robo_core::input::RawEvent;
 use robo_core::keys::{self, modifier, KeyCode};
@@ -27,8 +26,6 @@ pub use unix::{protect, reveal, single_instance};
 const X_OFFSET: u32 = 8;
 /// XInput's name for "all master devices".
 const ALL_MASTERS: u16 = 1;
-/// The pointer is asked for at most this often.
-const MOTION_INTERVAL: Duration = Duration::from_millis(8);
 
 pub fn is_wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
@@ -101,8 +98,6 @@ pub fn pointer() -> (i32, i32) {
 }
 
 fn watch(display: &Display, sink: &impl Fn(RawEvent)) {
-    let mut moved_at = Instant::now();
-    // A movement swallowed by the throttle is reported with the next event.
     let button = |left, down| {
         let (x, y) = pointer_of(display).unwrap_or((0, 0));
         sink(RawEvent::Button { left, down, x, y });
@@ -114,14 +109,43 @@ fn watch(display: &Display, sink: &impl Fn(RawEvent)) {
             held: modifiers_down(display),
         });
     };
+    let movement = || {
+        if let Some((x, y)) = pointer_of(display) {
+            sink(RawEvent::Move { x, y });
+        }
+    };
+    // Movements arrive far more often than the pointer is worth asking for: those queued
+    // together are answered once, with where the pointer ended up.
+    let mut moved = false;
     loop {
-        let event = match display.connection.wait_for_event() {
-            Ok(event) => event,
+        let event = match display.connection.poll_for_event() {
+            Ok(Some(event)) => event,
+            Ok(None) => {
+                if std::mem::take(&mut moved) {
+                    movement();
+                    continue;
+                }
+                match display.connection.wait_for_event() {
+                    Ok(event) => event,
+                    Err(error) => {
+                        log::error!("the input hook stopped: {error}");
+                        return;
+                    }
+                }
+            }
             Err(error) => {
                 log::error!("the input hook stopped: {error}");
                 return;
             }
         };
+        if matches!(event, Event::XinputRawMotion(_)) {
+            moved = true;
+            continue;
+        }
+        // The movement came before what follows it.
+        if std::mem::take(&mut moved) {
+            movement();
+        }
         match event {
             Event::XinputRawKeyPress(event) => key(event.detail, true),
             Event::XinputRawKeyRelease(event) => key(event.detail, false),
@@ -131,12 +155,6 @@ fn watch(display: &Display, sink: &impl Fn(RawEvent)) {
             }
             Event::XinputRawButtonRelease(event) if matches!(event.detail, 1 | 3) => {
                 button(event.detail == 1, false);
-            }
-            Event::XinputRawMotion(_) if moved_at.elapsed() >= MOTION_INTERVAL => {
-                moved_at = Instant::now();
-                if let Some((x, y)) = pointer_of(display) {
-                    sink(RawEvent::Move { x, y });
-                }
             }
             _ => {}
         }
@@ -213,7 +231,7 @@ fn photograph(display: &Display, bounds: Rect) -> Result<Screen, String> {
     }
     // Blue, green, red and an unused byte.
     let mut pixels = Vec::with_capacity(size);
-    for pixel in reply.data[..size].chunks_exact(4) {
+    for pixel in reply.data[..size].as_chunks::<4>().0 {
         pixels.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
     }
     let shot = image::RgbaImage::from_raw(width.into(), height.into(), pixels)
@@ -249,7 +267,8 @@ fn root_values(display: &Display, name: &str) -> Option<Vec<u32>> {
         .ok()?
         .reply()
         .ok()?;
-    Some(reply.value32()?.collect())
+    let values = reply.value32()?.collect();
+    Some(values)
 }
 
 /// The part of the monitor at the point that panels leave free.
@@ -311,10 +330,6 @@ pub fn send_key(code: KeyCode, down: bool, _modifiers: u32) {
 }
 
 pub fn neutralise_menu_key() {}
-
-pub fn clipboard_sequence() -> Option<u64> {
-    None
-}
 
 pub fn fullscreen_game() -> bool {
     false

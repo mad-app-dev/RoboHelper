@@ -11,6 +11,7 @@ use robo_core::keys::{self, modifier, KeyCode};
 use crate::platform;
 
 const POLL: Duration = Duration::from_millis(25);
+#[cfg(not(target_os = "linux"))]
 const COPY_TIMEOUT: Duration = Duration::from_millis(900);
 /// How long to wait for the keys of a shortcut to be let go of.
 const RELEASE_WAIT: Duration = Duration::from_millis(120);

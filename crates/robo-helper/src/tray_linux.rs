@@ -23,7 +23,7 @@ struct Item {
 
 fn pixels(shared: &Shared) -> Vec<u8> {
     let mut pixels = theme::app_icon(shared.settings.tray_icon_color, SIZE);
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.rotate_right(1);
     }
     pixels

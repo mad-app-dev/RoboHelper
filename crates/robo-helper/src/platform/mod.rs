@@ -15,12 +15,15 @@ mod imp;
 #[path = "windows.rs"]
 mod imp;
 
+/// Linux reads the selection without copying, so it has no use for this.
+#[cfg(not(target_os = "linux"))]
+pub use imp::clipboard_sequence;
 #[cfg(target_os = "linux")]
 pub use imp::portal_capture;
 pub use imp::{
-    activate, autostart_command, autostart_read, autostart_write, clipboard_sequence, foreground,
-    fullscreen_game, held_modifiers, neutralise_menu_key, pointer, protect, reveal, screens,
-    send_key, single_instance, start_hook, work_area,
+    activate, autostart_command, autostart_read, autostart_write, foreground, fullscreen_game,
+    held_modifiers, neutralise_menu_key, pointer, protect, reveal, screens, send_key,
+    single_instance, start_hook, work_area,
 };
 
 /// The name of the directory the application's files are kept in.
