@@ -70,7 +70,7 @@ fn translate(kind: CGEventType, event: &CGEvent) -> Option<RawEvent> {
     let location = event.location();
     let (x, y) = (location.x.round() as i32, location.y.round() as i32);
     let button = |left, down| RawEvent::Button { left, down, x, y };
-    let key = |down| {
+    let key = |down: Option<bool>| {
         let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
         let code = keys::from_mac(code as u16);
         let held = mask_of(event.get_flags().bits());
