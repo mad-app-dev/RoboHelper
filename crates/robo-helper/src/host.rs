@@ -99,13 +99,17 @@ impl Host {
         });
         let painter = egui_glow::Painter::new(gl.clone(), "", None, true)?;
         let egui = egui::Context::default();
+        // Textures are loaded before the first frame, which is when egui would otherwise
+        // learn that a picture of a whole screen fits.
+        let max_texture_side = painter.max_texture_side();
+        egui.input_mut(|input| input.max_texture_side = max_texture_side);
         let state = egui_winit::State::new(
             egui.clone(),
             egui::ViewportId::ROOT,
             event_loop,
             Some(window.scale_factor() as f32),
             window.theme(),
-            Some(painter.max_texture_side()),
+            Some(max_texture_side),
         );
         Ok(Self {
             window,

@@ -48,9 +48,16 @@ Order of work: ai-bridge, robo-core, application, Windows, Linux, macOS.
   drawn within three seconds and be at least 60 by 30 pixels. Full screen games are
   ignored (Windows).
 
+## Kept as in the Java program
+
+- Reading a selection and putting an answer back go through the clipboard, and only text or
+  a picture that was there is restored; a copied list of files, for one, is lost.
+
 ## Not verified
 
 - macOS: built and tested by CI only; never run.
+- Linux: run on Ubuntu 22.04 with a virtual X server and the Openbox window manager, not on
+  a GNOME or KDE desktop.
 - Wayland: not run.
 - Claude's real service: no key was available; the protocol was checked against LM Studio's
   Anthropic compatible endpoint.
