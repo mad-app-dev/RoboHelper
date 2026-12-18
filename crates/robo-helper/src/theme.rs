@@ -10,7 +10,7 @@ const ICON_FONT: &[u8] = include_bytes!("../assets/materialdesignicons-webfont.t
 const ICON_FAMILY: &str = "icons";
 const BOLD_FAMILY: &str = "bold";
 
-/// The system's interface font, which the original program was drawn in.
+/// The system's interface font.
 const TEXT_FONTS: &[&str] = &[
     r"C:\Windows\Fonts\segoeui.ttf",
     "/System/Library/Fonts/SFNS.ttf",
@@ -125,7 +125,7 @@ pub fn colour(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
-/// The colours of a theme, those of the FlatLaf theme the original program used.
+/// The colours of a theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Palette {
     pub accent: Color32,
@@ -330,7 +330,7 @@ impl Look {
 
 /// The height of buttons, fields and choosers.
 pub const CONTROL_HEIGHT: f32 = 22.0;
-/// The size of the original's text.
+/// The size of the text.
 pub const TEXT_SIZE: f32 = 12.0;
 
 /// The robot in the chosen colour, on a transparent square.

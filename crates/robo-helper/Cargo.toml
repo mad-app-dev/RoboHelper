@@ -63,3 +63,6 @@ ashpd = { version = "0.13", default-features = false, features = ["screenshot", 
 keyring = { version = "3", features = ["async-secret-service", "tokio", "crypto-rust"] }
 ksni = { version = "0.3", features = ["tokio"] }
 x11rb = { version = "0.13", features = ["randr", "xinput", "xtest"] }
+
+[build-dependencies]
+winresource = "0.1.34"

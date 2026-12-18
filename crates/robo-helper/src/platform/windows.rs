@@ -33,8 +33,8 @@ use winit::window::Window;
 
 /// Marks the keystrokes this application sends, so its own hook passes them by.
 const OWN_INPUT: usize = 0x524F_424F;
-/// Kept from the previous application, so that keys exported by it can still be read.
-const ENTROPY: &[u8] = b"app.ai.helper/llm7.io/v1";
+/// Mixed into the encryption, so that the stored keys are tied to this application.
+const ENTROPY: &[u8] = b"RoboHelper/service-keys/v1";
 const PROTECTED: &str = "dpapi:";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "RoboHelper";

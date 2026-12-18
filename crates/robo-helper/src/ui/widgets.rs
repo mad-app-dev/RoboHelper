@@ -1,4 +1,4 @@
-//! The controls as the original program drew them.
+//! The controls of the windows, drawn alike on every system.
 
 use egui::{
     pos2, vec2, Align2, Atom, Button, Color32, CornerRadius, Frame, Margin, Rect, Response, Sense,

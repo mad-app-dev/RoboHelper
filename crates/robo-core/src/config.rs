@@ -3,8 +3,6 @@
 use serde_json::{json, Value};
 
 const FORMAT: &str = "robohelper-configuration";
-/// Documents exported by the application this one replaces are read too.
-const PREVIOUS_FORMAT: &str = "aihelper-configuration";
 const VERSION: u32 = 1;
 
 pub const DEFAULT_FILE_NAME: &str = "robohelper-configuration.json";
@@ -15,7 +13,7 @@ pub struct Sections {
     pub settings: Value,
     pub buttons: Value,
     pub services: Value,
-    /// Absent in documents older than the image buttons.
+    /// A document may leave it out.
     pub image_buttons: Option<Value>,
 }
 
@@ -47,7 +45,7 @@ pub fn bundle(
 pub fn parse(json: &str) -> Option<Sections> {
     let mut document: Value = serde_json::from_str(json).ok()?;
     let format = document.get("format")?.as_str()?;
-    if format != FORMAT && format != PREVIOUS_FORMAT {
+    if format != FORMAT {
         return None;
     }
     let mut take = |name: &str, array: bool| {
@@ -90,10 +88,10 @@ mod tests {
     }
 
     #[test]
-    fn reads_what_the_previous_application_exported() {
-        let old = r#"{"format":"aihelper-configuration","version":1,
+    fn a_document_may_leave_the_image_buttons_out() {
+        let document = r#"{"format":"robohelper-configuration","version":1,
             "settings":{},"buttons":[],"services":[]}"#;
-        assert_eq!(parse(old).unwrap().image_buttons, None);
+        assert_eq!(parse(document).unwrap().image_buttons, None);
     }
 
     #[test]

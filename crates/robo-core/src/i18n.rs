@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-const ENGLISH: &str = include_str!("../assets/messages.properties");
-const RUSSIAN: &str = include_str!("../assets/messages_ru.properties");
+const ENGLISH: &str = include_str!("../assets/messages.txt");
+const RUSSIAN: &str = include_str!("../assets/messages_ru.txt");
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Language {
