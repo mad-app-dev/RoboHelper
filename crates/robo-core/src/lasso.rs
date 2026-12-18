@@ -12,7 +12,7 @@ use crate::region::Rect;
 /// How much of the full turn a loop may leave open.
 pub const GAP_DEGREES: f64 = 20.0;
 /// Added on every side, as a share of that side.
-pub const MARGIN: f64 = 0.10;
+pub const MARGIN: f64 = 0.05;
 /// A pause this long ends a stroke.
 pub const PAUSE: Duration = Duration::from_millis(250);
 
@@ -265,10 +265,10 @@ mod tests {
     }
 
     #[test]
-    fn a_circle_gives_its_square_widened_by_a_tenth_on_every_side() {
+    fn a_circle_gives_its_square_widened_by_a_twentieth_on_every_side() {
         assert_close(
             draw(&arc(100.0, 100.0, 0.0, 360.0)),
-            Rect::new(380, 280, 240, 240),
+            Rect::new(390, 290, 220, 220),
         );
     }
 
@@ -276,11 +276,11 @@ mod tests {
     fn a_square_outline_and_a_wide_ellipse_count_too() {
         assert_close(
             draw(&outline(200.0, 200.0, 1.0)),
-            Rect::new(80, 80, 240, 240),
+            Rect::new(90, 90, 220, 220),
         );
         assert_close(
             draw(&arc(300.0, 40.0, 90.0, -360.0)),
-            Rect::new(140, 352, 720, 96),
+            Rect::new(170, 356, 660, 88),
         );
         assert!(draw(&outline(500.0, 60.0, 1.0)).is_some());
     }
@@ -297,7 +297,7 @@ mod tests {
     fn overshooting_the_start_is_still_one_loop() {
         assert_close(
             draw(&arc(100.0, 100.0, 0.0, 420.0)),
-            Rect::new(380, 280, 240, 240),
+            Rect::new(390, 290, 220, 220),
         );
     }
 
@@ -306,7 +306,7 @@ mod tests {
         let mut points: Vec<(f64, f64)> =
             (0..40).map(|i| (100.0 + 7.5 * i as f64, 400.0)).collect();
         points.extend(arc(100.0, 100.0, 180.0, 360.0));
-        assert_close(draw(&points), Rect::new(380, 280, 240, 240));
+        assert_close(draw(&points), Rect::new(390, 290, 220, 220));
     }
 
     #[test]

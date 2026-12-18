@@ -16,7 +16,7 @@ The answer arrives in a window as it is written, rendered as Markdown; it can be
 or put in place of the selected text.
 
 Circling: draw a loop, round or square, in one movement and stop. It may stay open by up
-to 20 degrees. The circled rectangle is widened by 10 % on every side. The loop has to be
+to 20 degrees. The circled rectangle is widened by 5 % on every side. The loop has to be
 drawn within three seconds and be at least 60 by 30 pixels; full screen games are ignored
 on Windows. It is on by default and can be switched off in the settings.
 
@@ -40,6 +40,12 @@ cargo build --release
 ```
 
 The binary is `target/release/robohelper`.
+
+On a Mac, `sh packaging/macos/bundle.sh` makes `RoboHelper.app` for Intel and Apple silicon,
+packed into `target/macos/RoboHelper-macos.zip`; the CI builds the same file. The
+application is not notarised, so macOS refuses a downloaded copy at first: allow it in
+*System Settings > Privacy & Security*, or run
+`xattr -dr com.apple.quarantine RoboHelper.app`.
 
 ## Platform notes
 

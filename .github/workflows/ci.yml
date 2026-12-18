@@ -13,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-latest]
+        # The Intel runner: jobs for the Apple silicon ones were often never picked up.
+        os: [windows-latest, ubuntu-22.04, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -26,10 +27,15 @@ jobs:
       - name: Test
         run: cargo test --locked
       - name: Build
+        if: runner.os != 'macOS'
         run: cargo build --locked --release
+      - name: Build the application bundle
+        if: runner.os == 'macOS'
+        run: sh packaging/macos/bundle.sh
       - uses: actions/upload-artifact@v4
         with:
           name: robohelper-${{ matrix.os }}
           path: |
             target/release/robohelper
             target/release/robohelper.exe
+            target/macos/RoboHelper-macos.zip
