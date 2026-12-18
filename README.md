@@ -70,3 +70,12 @@ Settings, buttons, services and the log are in `%LOCALAPPDATA%\RoboHelper` (Wind
 The icons are [Material Design Icons](https://pictogrammers.com/library/mdi/) by
 Pictogrammers, under the Pictogrammers Free License
 (`crates/robo-helper/assets/MDI-LICENSE.txt`).
+
+## License
+
+Licensed under either of the [Apache License, Version 2.0](LICENSE-APACHE) or the
+[MIT license](LICENSE-MIT), at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for
+inclusion in this work by you, as defined in the Apache-2.0 license, shall be dual
+licensed as above, without any additional terms or conditions.
