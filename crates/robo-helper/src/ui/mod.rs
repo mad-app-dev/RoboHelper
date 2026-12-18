@@ -2,10 +2,12 @@
 //! reaches beyond its own window.
 
 pub mod buttons;
+mod colour;
 pub mod popups;
 pub mod response;
 pub mod services;
 pub mod settings;
+pub mod widgets;
 
 use std::path::PathBuf;
 
@@ -61,6 +63,8 @@ impl Slot {
 pub enum Command {
     /// Close the window that asks.
     Close,
+    /// Let the pointer move the window that asks, which has no title bar.
+    Drag,
     /// A button of the mini window was pressed.
     Choose(usize),
     SendExtra(String),

@@ -1,14 +1,13 @@
 //! Where each AI service is and how to get into it.
 
 use ai_bridge::{ProviderKind, Service};
-use egui::{Align, Button, CentralPanel, Key, Layout, TextEdit, Ui, Vec2};
+use egui::{Align, CentralPanel, Frame, Key, Layout, Ui, Vec2};
 use robo_core::i18n::I18n;
 
-use super::{Command, Shared};
-use crate::theme;
+use super::{widgets, Command, Shared};
 
-pub const WIDTH: f32 = 470.0;
-const FIELD_WIDTH: f32 = 320.0;
+pub const WIDTH: f32 = 430.0;
+const MARGIN: i8 = 12;
 
 /// The kinds in the order of the names shown.
 pub fn sorted_kinds(i18n: &I18n) -> Vec<ProviderKind> {
@@ -95,70 +94,70 @@ impl Services {
 
     /// Returns the size of the content.
     pub fn ui(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) -> Vec2 {
+        let frame = Frame::central_panel(ui.style()).inner_margin(MARGIN);
         CentralPanel::default()
+            .frame(frame)
             .show(ui, |ui| {
                 let used = ui.vertical(|ui| self.form(ui, shared, out)).response.rect;
-                used.size() + Vec2::splat(16.0)
+                used.size() + Vec2::splat(f32::from(MARGIN) * 2.0)
             })
             .inner
     }
 
     fn form(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
         let mut selected = self.selected;
-        egui::ComboBox::from_id_salt("service")
-            .width(220.0)
-            .selected_text(kind_name(&shared.i18n, selected))
-            .show_ui(ui, |ui| {
-                for kind in sorted_kinds(&shared.i18n) {
-                    ui.selectable_value(&mut selected, kind, kind_name(&shared.i18n, kind));
-                }
-            });
+        let width = ui.available_width();
+        widgets::choose(
+            ui,
+            "service",
+            &mut selected,
+            &sorted_kinds(&shared.i18n),
+            width,
+            |kind| kind_name(&shared.i18n, kind),
+        );
         if selected != self.selected {
             self.show(selected);
         }
-        ui.add_space(6.0);
 
-        egui::Grid::new("fields").num_columns(2).show(ui, |ui| {
-            ui.label(shared.tr("services.url"));
+        let labels = [shared.tr("services.url"), shared.tr("services.apiKey")];
+        let width = widgets::label_width(ui, &labels);
+        let [url_label, key_label] = labels;
+        widgets::row(ui, width, &url_label, |ui| {
+            let field = ui.available_width();
             ui.add_enabled(
                 self.selected.custom_url(),
-                TextEdit::singleline(&mut self.url).desired_width(FIELD_WIDTH),
+                widgets::field(&mut self.url).desired_width(field),
             );
-            ui.end_row();
-
-            ui.label(shared.tr("services.apiKey"));
-            ui.horizontal(|ui| {
-                let token = self.selected.token_url();
-                let width = if token.is_some() {
-                    FIELD_WIDTH - 36.0
-                } else {
-                    FIELD_WIDTH
-                };
-                ui.add(
-                    TextEdit::singleline(&mut self.key)
-                        .password(true)
-                        .desired_width(width),
-                );
-                if let Some(token) = token {
-                    let hint = shared.i18n.format("services.apiKey.get", &[token]);
-                    let button = Button::new(theme::icon("mdi2a-arrow-top-left", 16.0));
-                    if ui.add(button).on_hover_text(hint).clicked() {
-                        if let Err(error) = open::that_detached(token) {
-                            log::warn!("the browser could not be opened: {error}");
-                        }
+        });
+        widgets::row(ui, width, &key_label, |ui| {
+            let token = self.selected.token_url();
+            let taken = if token.is_some() {
+                widgets::ICON_BUTTON + ui.spacing().item_spacing.x
+            } else {
+                0.0
+            };
+            let field = ui.available_width() - taken;
+            ui.add(
+                widgets::field(&mut self.key)
+                    .password(true)
+                    .desired_width(field),
+            );
+            if let Some(token) = token {
+                let hint = shared.i18n.format("services.apiKey.get", &[token]);
+                if widgets::tool_button(ui, true, "mdi2a-arrow-top-left", hint).clicked() {
+                    if let Err(error) = open::that_detached(token) {
+                        log::warn!("the browser could not be opened: {error}");
                     }
                 }
-            });
-            ui.end_row();
+            }
         });
-        ui.checkbox(&mut self.proxy, shared.tr("services.proxy"));
+        widgets::checkbox(ui, &mut self.proxy, shared.tr("services.proxy"));
         if self.warning {
             ui.colored_label(shared.look.error(), shared.tr("services.urlRequired"));
         }
-        ui.add_space(6.0);
         ui.with_layout(Layout::top_down(Align::Max), |ui| {
             let enabled = !self.url.trim().is_empty() && self.changed();
-            let save = ui.add_enabled(enabled, Button::new(shared.tr("common.save")));
+            let save = widgets::default_button(ui, enabled, shared.tr("common.save"));
             if save.clicked() || (enabled && ui.input(|i| i.key_pressed(Key::Enter))) {
                 self.save(out);
             }

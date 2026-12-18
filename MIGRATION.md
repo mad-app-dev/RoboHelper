@@ -36,6 +36,9 @@ Order of work: ai-bridge, robo-core, application, Windows, Linux, macOS.
 - Text that equals what is already on the clipboard is now recognised as selected. The
   Java program compared the two texts and reported that nothing was selected.
 - Linux reads the primary selection instead of sending Ctrl+C.
+- The windows are drawn by the program itself after the look of the Java ones, with the
+  same theme colours and the fonts of the system.
+- The settings window is in two columns, so that it fits on a low screen.
 
 ## Ambiguities, and how they were settled
 

@@ -22,7 +22,7 @@ use crate::ui::{services, Command, Shared};
 
 const ICON_SIZE: u32 = 32;
 /// Room for content to lay out in before its size is known.
-const MEASURING: (f64, f64) = (900.0, 800.0);
+const MEASURING: (f64, f64) = (1100.0, 800.0);
 const CORNER_MARGIN: i32 = 16;
 const READING_SCALE: f32 = 1.1;
 
@@ -82,7 +82,7 @@ impl Role {
 
     fn scale(&self) -> f32 {
         match self {
-            Role::Response(_) => READING_SCALE,
+            Role::Response(_) | Role::AddText(_) => READING_SCALE,
             _ => 1.0,
         }
     }
@@ -90,34 +90,54 @@ impl Role {
     fn attributes(&self, shared: &Shared) -> WindowAttributes {
         let attributes = Window::default_attributes()
             .with_title(self.title(shared))
-            .with_window_icon(icon(shared.settings.tray_icon_color))
+            .with_window_icon(icon(shared.look.accent))
             .with_theme(Some(window_theme(shared.look)))
             .with_inner_size(LogicalSize::new(MEASURING.0, MEASURING.1))
+            .with_resizable(false)
             .with_visible(false);
+        let attributes = taskbar_icon(attributes, shared.settings.tray_icon_color);
         match self {
-            Role::Mini(_) => skip_taskbar(
-                attributes
-                    .with_decorations(false)
-                    .with_window_level(WindowLevel::AlwaysOnTop),
-            ),
-            Role::Notification(_) => skip_taskbar(
-                attributes
-                    .with_decorations(false)
-                    .with_active(false)
-                    .with_window_level(WindowLevel::AlwaysOnTop),
-            ),
-            Role::AddText(_) | Role::Loading(_) | Role::Message(_) => attributes
-                .with_resizable(false)
-                .with_window_level(WindowLevel::AlwaysOnTop),
-            Role::Response(_) => attributes.with_window_level(WindowLevel::AlwaysOnTop),
-            Role::Buttons(_) | Role::Services(_) => attributes.with_resizable(false),
-            Role::Settings(_) => attributes,
+            Role::Mini(_) => skip_taskbar(floating(attributes)),
+            Role::Notification(_) => skip_taskbar(floating(attributes).with_active(false)),
+            Role::AddText(_) | Role::Loading(_) | Role::Response(_) => floating(attributes),
+            Role::Message(_) => attributes.with_window_level(WindowLevel::AlwaysOnTop),
+            Role::Buttons(_) | Role::Services(_) | Role::Settings(_) => attributes,
             Role::Overlay(_) => skip_taskbar(
                 attributes
                     .with_decorations(false)
                     .with_window_level(WindowLevel::AlwaysOnTop),
             ),
         }
+    }
+}
+
+/// A window without a title bar that stays above the others.
+fn floating(attributes: WindowAttributes) -> WindowAttributes {
+    let attributes = attributes
+        .with_decorations(false)
+        .with_window_level(WindowLevel::AlwaysOnTop);
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::{CornerPreference, WindowAttributesExtWindows as _};
+        attributes.with_corner_preference(CornerPreference::Round)
+    }
+    #[cfg(not(windows))]
+    {
+        attributes
+    }
+}
+
+/// The title bar carries the accent colour, the taskbar the colour of the tray icon.
+fn taskbar_icon(attributes: WindowAttributes, colour: u32) -> WindowAttributes {
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::WindowAttributesExtWindows as _;
+        attributes.with_taskbar_icon(icon(colour))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = colour;
+        attributes
     }
 }
 
@@ -137,7 +157,14 @@ impl Win {
         look.apply(&self.host.egui, self.role.scale());
         let window = self.host.window();
         window.set_theme(Some(window_theme(look)));
-        window.set_window_icon(icon(icon_colour));
+        window.set_window_icon(icon(look.accent));
+        #[cfg(windows)]
+        {
+            use winit::platform::windows::WindowExtWindows as _;
+            window.set_taskbar_icon(icon(icon_colour));
+        }
+        #[cfg(not(windows))]
+        let _ = icon_colour;
         window.request_redraw();
     }
 
@@ -226,9 +253,8 @@ impl Win {
                 self.height = self.height.max(wanted.y.clamp(response::MIN_HEIGHT, limit));
                 self.height
             }
-            // Sized once; afterwards the user's size is kept.
-            Role::Settings(_) if self.shown => return,
-            Role::Settings(_) => wanted.y.min(available * 0.9),
+            // Scrolls on a screen too low for it.
+            Role::Settings(_) => wanted.y.min(available * 0.92),
             Role::Overlay(_) => return,
             _ => wanted.y,
         };

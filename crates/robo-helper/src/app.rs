@@ -911,6 +911,13 @@ impl App {
     fn execute(&mut self, event_loop: &ActiveEventLoop, from: WindowId, command: Command) {
         match command {
             Command::Close => self.close(from),
+            Command::Drag => {
+                if let Some(win) = self.windows.get(&from) {
+                    if let Err(error) = win.host.window().drag_window() {
+                        log::warn!("the window cannot be moved: {error}");
+                    }
+                }
+            }
             Command::Choose(index) => self.choose(event_loop, index),
             Command::SendExtra(text) => self.send_extra(event_loop, &text),
             Command::CopyAnswer(text) => {

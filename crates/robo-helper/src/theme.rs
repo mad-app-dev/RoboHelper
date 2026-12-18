@@ -8,8 +8,29 @@ use robo_core::settings::Theme;
 
 const ICON_FONT: &[u8] = include_bytes!("../assets/materialdesignicons-webfont.ttf");
 const ICON_FAMILY: &str = "icons";
+const BOLD_FAMILY: &str = "bold";
 
-/// Fonts of the system for scripts the built in ones do not cover, first found wins.
+/// The system's interface font, which the original program was drawn in.
+const TEXT_FONTS: &[&str] = &[
+    r"C:\Windows\Fonts\segoeui.ttf",
+    "/System/Library/Fonts/SFNS.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
+    "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+    "/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",
+];
+
+const BOLD_FONTS: &[&str] = &[
+    r"C:\Windows\Fonts\segoeuib.ttf",
+    "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+];
+
+/// Fonts of the system for scripts the interface font does not cover, first found wins.
 const FALLBACKS: &[&[&str]] = &[
     &[
         r"C:\Windows\Fonts\msyh.ttc",
@@ -24,35 +45,73 @@ const FALLBACKS: &[&[&str]] = &[
     ],
 ];
 
-fn fallbacks() -> &'static [Vec<u8>] {
-    static LOADED: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+struct SystemFonts {
+    /// The interface font first, then those for other scripts.
+    text: Vec<Vec<u8>>,
+    bold: Option<Vec<u8>>,
+}
+
+fn first_of(paths: &[&str]) -> Option<Vec<u8>> {
+    paths.iter().find_map(|path| std::fs::read(path).ok())
+}
+
+fn system_fonts() -> &'static SystemFonts {
+    static LOADED: OnceLock<SystemFonts> = OnceLock::new();
     LOADED.get_or_init(|| {
-        FALLBACKS
-            .iter()
-            .filter_map(|paths| paths.iter().find_map(|path| std::fs::read(path).ok()))
-            .collect()
+        let text: Vec<Vec<u8>> = std::iter::once(TEXT_FONTS)
+            .chain(FALLBACKS.iter().copied())
+            .filter_map(first_of)
+            .collect();
+        if text.is_empty() {
+            log::error!("no font was found for the interface");
+        }
+        SystemFonts {
+            text,
+            bold: first_of(BOLD_FONTS),
+        }
     })
 }
 
 fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    fonts
-        .font_data
-        .insert(ICON_FAMILY.into(), FontData::from_static(ICON_FONT).into());
-    fonts.families.insert(
-        FontFamily::Name(ICON_FAMILY.into()),
-        vec![ICON_FAMILY.into()],
-    );
-    for (index, bytes) in fallbacks().iter().enumerate() {
-        let name = format!("system-{index}");
+    let mut add = |name: String, bytes: &'static [u8]| {
         fonts
             .font_data
             .insert(name.clone(), FontData::from_static(bytes).into());
-        for family in [FontFamily::Proportional, FontFamily::Monospace] {
-            fonts.families.entry(family).or_default().push(name.clone());
-        }
+        name
+    };
+    let system = system_fonts();
+    let icons = add(ICON_FAMILY.into(), ICON_FONT);
+    let mut text: Vec<String> = system
+        .text
+        .iter()
+        .enumerate()
+        .map(|(index, bytes)| add(format!("system-{index}"), bytes))
+        .collect();
+    // A family without any font would stop the program.
+    text.push(icons.clone());
+    let mut bold = text.clone();
+    if let Some(bytes) = &system.bold {
+        bold.insert(0, add(BOLD_FAMILY.into(), bytes));
+    }
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        fonts.families.insert(family, text.clone());
     }
     fonts
+        .families
+        .insert(FontFamily::Name(BOLD_FAMILY.into()), bold);
+    fonts
+        .families
+        .insert(FontFamily::Name(ICON_FAMILY.into()), vec![icons]);
+    fonts
+}
+
+pub fn bold(text: impl Into<String>) -> RichText {
+    RichText::new(text).family(FontFamily::Name(BOLD_FAMILY.into()))
+}
+
+pub fn icon_family() -> FontFamily {
+    FontFamily::Name(ICON_FAMILY.into())
 }
 
 /// The glyph of an icon as text.
@@ -64,6 +123,123 @@ pub fn icon(name: &str, size: f32) -> RichText {
 
 pub fn colour(rgb: u32) -> Color32 {
     Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}
+
+/// The colours of a theme, those of the FlatLaf theme the original program used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Palette {
+    pub accent: Color32,
+    pub panel: Color32,
+    pub text: Color32,
+    pub disabled: Color32,
+    pub field: Color32,
+    pub border: Color32,
+    pub button: Color32,
+    pub hover: Color32,
+    pub pressed: Color32,
+    pub tool_hover: Color32,
+    /// The lines of titled groups.
+    pub separator: Color32,
+    /// The outline of the button Enter presses.
+    pub default_border: Color32,
+    pub check_fill: Color32,
+    pub check_border: Color32,
+    pub check_selected: Color32,
+    pub check_mark: Color32,
+    pub track: Color32,
+    pub selection_text: Color32,
+    pub popup: Color32,
+    pub popup_border: Color32,
+    pub arrow: Color32,
+}
+
+impl Palette {
+    pub fn of(theme: Theme, accent: Color32) -> Self {
+        let c = colour;
+        let light = Self {
+            accent,
+            panel: c(0xF2F2F2),
+            text: c(0x000000),
+            disabled: c(0x808080),
+            field: c(0xFFFFFF),
+            border: c(0xC2C2C2),
+            button: c(0xFFFFFF),
+            hover: c(0xF7F7F7),
+            pressed: c(0xE6E6E6),
+            tool_hover: c(0xE0E0E0),
+            separator: c(0xCECECE),
+            default_border: accent,
+            check_fill: c(0xFFFFFF),
+            check_border: c(0xAFAFAF),
+            check_selected: accent,
+            check_mark: accent,
+            track: c(0xD1D1D1),
+            selection_text: c(0xFFFFFF),
+            popup: c(0xFFFFFF),
+            popup_border: c(0xAEAEAE),
+            arrow: c(0x666666),
+        };
+        let dark = Self {
+            panel: c(0x3C3F41),
+            text: c(0xDDDDDD),
+            disabled: c(0xA6A6A6),
+            field: c(0x46494B),
+            border: c(0x616365),
+            button: c(0x4E5052),
+            hover: c(0x55585A),
+            pressed: c(0x5D5F62),
+            tool_hover: c(0x505355),
+            separator: c(0x595C5E),
+            check_fill: c(0x46494B),
+            check_border: c(0x696B6D),
+            check_selected: c(0x87898A),
+            check_mark: c(0xC7C7C7),
+            track: c(0x505456),
+            selection_text: c(0xEEEEEE),
+            popup: c(0x303234),
+            popup_border: c(0x5D6061),
+            arrow: c(0xB7B7B7),
+            ..light
+        };
+        match theme {
+            Theme::Light => light,
+            Theme::Dark | Theme::Darcula => dark,
+            Theme::Nord => Self {
+                panel: c(0x2E3440),
+                text: c(0xECEFF4),
+                disabled: c(0x616E88),
+                field: c(0x3B4252),
+                border: c(0x4C566A),
+                button: c(0x4C566A),
+                hover: c(0x525D73),
+                pressed: c(0x59647C),
+                tool_hover: c(0x4E586D),
+                separator: c(0x4C566A),
+                default_border: c(0x88C0D0),
+                check_fill: c(0x4C566A),
+                check_border: c(0x4C566A),
+                check_selected: c(0x4C566A),
+                check_mark: c(0x88C0D0),
+                track: c(0x4C566A),
+                selection_text: c(0x2E3440),
+                popup: c(0x323846),
+                popup_border: c(0x3B4252),
+                arrow: c(0x616E88),
+                ..dark
+            },
+        }
+    }
+}
+
+fn palette_id() -> egui::Id {
+    egui::Id::unique("palette")
+}
+
+/// The palette of the window being drawn.
+pub fn palette(context: &egui::Context) -> Palette {
+    context
+        .data(|data| data.get_temp(palette_id()))
+        .unwrap_or_else(|| Palette::of(Theme::Light, colour(0x2257DA)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,45 +263,37 @@ impl Look {
     }
 
     pub fn visuals(&self) -> egui::Visuals {
+        let p = Palette::of(self.theme, self.accent());
         let mut visuals = if self.theme.is_dark() {
             egui::Visuals::dark()
         } else {
             egui::Visuals::light()
         };
-        // Background, fields, widgets, text.
-        let palette = match self.theme {
-            Theme::Light => Some((0xF2F2F2, 0xFFFFFF, 0xFFFFFF, 0x1F1F1F)),
-            Theme::Dark => None,
-            Theme::Darcula => Some((0x3C3F41, 0x45494A, 0x4C5052, 0xD0D0D0)),
-            Theme::Nord => Some((0x2E3440, 0x3B4252, 0x434C5E, 0xD8DEE9)),
-        };
-        if let Some((background, field, widget, text)) = palette {
-            visuals.panel_fill = colour(background);
-            visuals.window_fill = colour(background);
-            visuals.extreme_bg_color = colour(field);
-            visuals.widgets.inactive.weak_bg_fill = colour(widget);
-            visuals.widgets.inactive.bg_fill = colour(widget);
-            visuals.widgets.noninteractive.fg_stroke.color = colour(text);
-            visuals.widgets.inactive.fg_stroke.color = colour(text);
-        }
-        if self.theme == Theme::Light {
-            visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, colour(0xC4C4C4));
-            visuals.widgets.inactive.weak_bg_fill = colour(0xFFFFFF);
-            visuals.widgets.inactive.bg_fill = colour(0xE6E6E6);
-        }
-        let accent = self.accent();
-        visuals.selection.bg_fill = accent.gamma_multiply(0.45);
-        visuals.selection.stroke = Stroke::new(1.0, visuals.widgets.inactive.fg_stroke.color);
-        visuals.hyperlink_color = accent;
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, accent);
-        visuals.widgets.active.bg_stroke = Stroke::new(1.5, accent);
-        for widget in [
-            &mut visuals.widgets.noninteractive,
-            &mut visuals.widgets.inactive,
-            &mut visuals.widgets.hovered,
-            &mut visuals.widgets.active,
-            &mut visuals.widgets.open,
+        visuals.panel_fill = p.panel;
+        visuals.window_fill = p.popup;
+        visuals.window_stroke = Stroke::new(1.0, p.popup_border);
+        visuals.extreme_bg_color = p.field;
+        visuals.text_edit_bg_color = Some(p.field);
+        visuals.weak_text_color = Some(p.disabled);
+        visuals.hyperlink_color = p.accent;
+        // Outlines the focused text field.
+        visuals.selection.bg_fill = p.accent.gamma_multiply(0.35);
+        visuals.selection.stroke = Stroke::new(1.0, p.accent);
+        let widgets = &mut visuals.widgets;
+        for (widget, fill, border) in [
+            (&mut widgets.noninteractive, p.panel, p.separator),
+            (&mut widgets.inactive, p.button, p.border),
+            (&mut widgets.hovered, p.hover, p.border),
+            (&mut widgets.active, p.pressed, p.accent),
+            (&mut widgets.open, p.hover, p.accent),
         ] {
+            widget.weak_bg_fill = fill;
+            widget.bg_fill = fill;
+            // Every state takes the same room, or what follows a widget would move when
+            // it is pointed at or opened.
+            widget.bg_stroke = Stroke::new(1.0, border);
+            widget.expansion = 0.0;
+            widget.fg_stroke = Stroke::new(1.0, p.text);
             widget.corner_radius = 4.into();
         }
         visuals
@@ -145,25 +313,25 @@ impl Look {
         };
         context.set_theme(preference);
         context.set_visuals(self.visuals());
+        let palette = Palette::of(self.theme, self.accent());
+        context.data_mut(|data| data.insert_temp(palette_id(), palette));
         context.all_styles_mut(|style| {
-            style.spacing.button_padding = egui::vec2(8.0, 4.0);
-            style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+            style.spacing.button_padding = egui::vec2(8.0, 2.0);
+            style.spacing.item_spacing = egui::vec2(6.0, 8.0);
+            style.spacing.interact_size = egui::vec2(40.0, CONTROL_HEIGHT);
             style.interaction.tooltip_delay = 0.4;
+            style.interaction.selectable_labels = false;
             for font in style.text_styles.values_mut() {
-                *font = egui::FontId::new(base_size(font.size) * scale, font.family.clone());
+                *font = egui::FontId::new(TEXT_SIZE * scale, font.family.clone());
             }
         });
     }
 }
 
-/// egui's smaller text sizes are too small next to native interfaces.
-fn base_size(size: f32) -> f32 {
-    match size.round() as i32 {
-        ..=9 => 11.0,
-        10..=13 => 14.0,
-        _ => size.clamp(14.0, 18.0),
-    }
-}
+/// The height of buttons, fields and choosers.
+pub const CONTROL_HEIGHT: f32 = 22.0;
+/// The size of the original's text.
+pub const TEXT_SIZE: f32 = 12.0;
 
 /// The robot in the chosen colour, on a transparent square.
 pub fn app_icon(rgb: u32, size: u32) -> Vec<u8> {

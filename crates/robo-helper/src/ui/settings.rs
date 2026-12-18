@@ -1,19 +1,22 @@
 //! The settings window. It edits a copy: nothing takes effect until saved.
 
 use ai_bridge::{ModelInfo, ProviderKind, ProxyKind, Service};
-use egui::{Align, Button, CentralPanel, Frame, Key, Layout, Modal, Panel, RichText, Ui, Vec2};
+use egui::epaint::Hsva;
+use egui::{Align, CentralPanel, Frame, Key, Layout, Modal, Panel, RichText, Ui, Vec2};
 use robo_core::config::DEFAULT_FILE_NAME;
 use robo_core::hotkey::Hotkey;
 use robo_core::i18n::{I18n, Language};
 use robo_core::settings::{MiniButtonStyle, Settings, Theme};
 
 use super::services::{kind_name, sorted_kinds};
-use super::{failure_text, Command, Shared, Slot, TestOutcome};
+use super::{colour, failure_text, widgets, Command, Shared, Slot, TestOutcome};
 use crate::platform::Capabilities;
 use crate::theme;
 
-pub const WIDTH: f32 = 700.0;
-const COMBO_WIDTH: f32 = 300.0;
+const COLUMN_WIDTH: f32 = 480.0;
+const COLUMN_GAP: f32 = 16.0;
+const MARGIN: i8 = 12;
+pub const WIDTH: f32 = COLUMN_WIDTH * 2.0 + COLUMN_GAP + MARGIN as f32 * 2.0;
 
 /// "id (free, streaming, reasoning)".
 fn model_label(i18n: &I18n, model: &ModelInfo) -> String {
@@ -89,7 +92,15 @@ impl Block {
     }
 }
 
+/// Which colour of the settings is being picked.
+#[derive(Clone, Copy)]
+enum ColourOf {
+    Accent,
+    Icon,
+}
+
 enum Dialog {
+    Colour(ColourOf, Hsva),
     Record(Slot),
     ConfirmReset,
     ConfirmImport(std::path::PathBuf),
@@ -320,9 +331,10 @@ impl SettingsView {
             }
         }
 
-        let frame = Frame::central_panel(ui.style()).inner_margin(10);
+        let frame = Frame::central_panel(ui.style()).inner_margin(MARGIN);
         let bottom = Panel::bottom("actions")
             .frame(frame)
+            .show_separator_line(false)
             .show(ui, |ui| self.actions(ui, shared, out));
         let bottom_height = bottom.response.rect.height();
         let content = CentralPanel::default().frame(frame).show(ui, |ui| {
@@ -333,98 +345,159 @@ impl SettingsView {
                 .y
         });
         self.show_dialog(ui, shared, out);
-        content.inner + bottom_height + 24.0
+        content.inner + bottom_height + f32::from(MARGIN) * 2.0
     }
 
+    /// Two columns side by side, so that the window fits on a low screen.
     fn form(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = COLUMN_GAP;
+            column(ui, |ui| {
+                self.general(ui, shared);
+                widgets::group(ui, shared.tr("settings.aiGroup"), |ui| {
+                    self.service_block(ui, shared, false, out);
+                });
+                widgets::group(ui, shared.tr("settings.imageAiGroup"), |ui| {
+                    self.service_block(ui, shared, true, out);
+                });
+            });
+            column(ui, |ui| {
+                widgets::group(ui, shared.tr("settings.hotkeysGroup"), |ui| {
+                    self.hotkeys(ui, shared, out);
+                });
+                widgets::group(ui, shared.tr("settings.miniButtons"), |ui| {
+                    self.mini_buttons(ui, shared);
+                });
+                widgets::group(ui, shared.tr("proxy.title"), |ui| self.proxy(ui, shared));
+            });
+        });
+    }
+
+    fn general(&mut self, ui: &mut Ui, shared: &Shared) {
         let tr = |key: &str| shared.tr(key);
-        egui::Grid::new("general")
-            .num_columns(2)
-            .spacing([12.0, 6.0])
-            .show(ui, |ui| {
-                ui.label(tr("settings.language"));
-                let mut language = Language::by_code(&self.draft.language);
-                combo(ui, "language", &mut language, &Language::ALL, |l| {
-                    tr(&format!("language.{}", l.code()))
-                });
-                self.draft.language = language.code().into();
-                ui.end_row();
+        let labels = [
+            "settings.language",
+            "settings.theme",
+            "settings.accentColor",
+            "settings.appIconColor",
+        ]
+        .map(tr);
+        let width = widgets::label_width(ui, &labels);
+        let [language_label, theme_label, accent_label, icon_label] = labels;
 
-                ui.label(tr("settings.theme"));
-                let mut chosen = Theme::by_id(&self.draft.theme);
-                combo(ui, "theme", &mut chosen, &Theme::ALL, |t| {
-                    tr(&format!("theme.{}", t.id()))
-                });
-                self.draft.theme = chosen.id().into();
-                ui.end_row();
-
-                ui.label(tr("settings.accentColor"));
-                colour_button(ui, &mut self.draft.accent_color)
-                    .on_hover_text(tr("settings.accentColor.choose"));
-                ui.end_row();
-
-                ui.label(tr("settings.appIconColor"));
-                colour_button(ui, &mut self.draft.tray_icon_color)
-                    .on_hover_text(tr("settings.appIconColor.choose"));
-                ui.end_row();
+        widgets::row(ui, width, &language_label, |ui| {
+            let mut language = Language::by_code(&self.draft.language);
+            let field = ui.available_width();
+            widgets::choose(ui, "language", &mut language, &Language::ALL, field, |l| {
+                tr(&format!("language.{}", l.code()))
             });
-        ui.checkbox(&mut self.draft.show_tooltips, tr("settings.tooltips"));
-        ui.checkbox(&mut self.autostart, tr("settings.autostart"));
+            self.draft.language = language.code().into();
+        });
+        widgets::row(ui, width, &theme_label, |ui| {
+            let mut chosen = Theme::by_id(&self.draft.theme);
+            let field = ui.available_width();
+            widgets::choose(ui, "theme", &mut chosen, &Theme::ALL, field, |t| {
+                tr(&format!("theme.{}", t.id()))
+            });
+            self.draft.theme = chosen.id().into();
+        });
+        for (label, hint, target) in [
+            (
+                accent_label,
+                "settings.accentColor.choose",
+                ColourOf::Accent,
+            ),
+            (icon_label, "settings.appIconColor.choose", ColourOf::Icon),
+        ] {
+            widgets::row(ui, width, &label, |ui| {
+                let value = *self.colour(target);
+                let text = format!("#{value:06X}");
+                let field = ui.available_width();
+                let content = (widgets::swatch(theme::colour(value)), text);
+                if widgets::wide_button(ui, field, content)
+                    .on_hover_text(tr(hint))
+                    .clicked()
+                {
+                    self.dialog = Some(Dialog::Colour(target, colour::to_hsv(value)));
+                }
+            });
+        }
+        widgets::checkbox(ui, &mut self.draft.show_tooltips, tr("settings.tooltips"));
+        widgets::checkbox(ui, &mut self.autostart, tr("settings.autostart"));
+    }
 
-        section(ui, &tr("settings.aiGroup"), |ui| {
-            self.service_block(ui, shared, false, out);
-        });
-        section(ui, &tr("settings.imageAiGroup"), |ui| {
-            self.service_block(ui, shared, true, out);
-        });
-        section(ui, &tr("settings.hotkeysGroup"), |ui| {
-            if !self.capabilities.global_input {
-                ui.add(egui::Label::new(tr("wayland.notice")).wrap());
-                return;
+    fn colour(&mut self, of: ColourOf) -> &mut u32 {
+        match of {
+            ColourOf::Accent => &mut self.draft.accent_color,
+            ColourOf::Icon => &mut self.draft.tray_icon_color,
+        }
+    }
+
+    fn hotkeys(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
+        if !self.capabilities.global_input {
+            ui.add(egui::Label::new(shared.tr("wayland.notice")).wrap());
+            return;
+        }
+        let labels = [
+            "settings.hotkey.after",
+            "settings.hotkey.before",
+            "settings.hotkey.image",
+        ]
+        .map(|key| shared.tr(key));
+        let width = widgets::label_width(ui, &labels);
+        let slots = [
+            (Slot::Text, "settings.hotkey.after.hint"),
+            (Slot::Held, "settings.hotkey.before.hint"),
+            (Slot::Image, "settings.hotkey.image.hint"),
+        ];
+        for ((slot, hint), label) in slots.into_iter().zip(labels) {
+            self.hotkey_row(ui, shared, slot, width, &label, out);
+            // The explanation belongs to the row above it.
+            ui.add_space(-5.0);
+            widgets::hint(ui, &shared.tr(hint));
+        }
+        widgets::checkbox(
+            ui,
+            &mut self.draft.lasso_enabled,
+            shared.tr("settings.lasso"),
+        );
+    }
+
+    fn mini_buttons(&mut self, ui: &mut Ui, shared: &Shared) {
+        let mut style = self.draft.mini_button_style();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.0;
+            for choice in MiniButtonStyle::ALL {
+                let label = shared.tr(&format!("settings.miniButtons.{}", choice.id()));
+                widgets::radio(ui, &mut style, choice, label);
             }
-            self.hotkey_row(ui, shared, Slot::Text, "settings.hotkey.after", out);
-            hint(ui, &tr("settings.hotkey.after.hint"));
-            self.hotkey_row(ui, shared, Slot::Held, "settings.hotkey.before", out);
-            hint(ui, &tr("settings.hotkey.before.hint"));
-            self.hotkey_row(ui, shared, Slot::Image, "settings.hotkey.image", out);
-            hint(ui, &tr("settings.hotkey.image.hint"));
-            ui.checkbox(&mut self.draft.lasso_enabled, tr("settings.lasso"));
         });
-        section(ui, &tr("settings.miniButtons"), |ui| {
-            let mut style = self.draft.mini_button_style();
-            ui.horizontal(|ui| {
-                for choice in MiniButtonStyle::ALL {
-                    let label = tr(&format!("settings.miniButtons.{}", choice.id()));
-                    ui.radio_value(&mut style, choice, label);
-                }
-            });
-            self.draft.mini_button_style = style.id().into();
-        });
-        section(ui, &tr("proxy.title"), |ui| {
-            egui::Grid::new("proxy").num_columns(2).show(ui, |ui| {
-                ui.label(tr("proxy.type"));
-                let mut kind = self.draft.proxy_kind();
-                let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http];
-                combo(ui, "proxy-type", &mut kind, &kinds, |k| {
-                    tr(&format!("proxy.type.{}", k.id()))
-                });
-                if kind != self.draft.proxy_kind() {
-                    self.port = kind.default_port().to_string();
-                }
-                self.draft.proxy_type = kind.id().into();
-                ui.end_row();
+        self.draft.mini_button_style = style.id().into();
+    }
 
-                ui.label(tr("proxy.host"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.draft.proxy_host)
-                        .desired_width(COMBO_WIDTH),
-                );
-                ui.end_row();
-
-                ui.label(tr("proxy.port"));
-                ui.add(egui::TextEdit::singleline(&mut self.port).desired_width(70.0));
-                ui.end_row();
+    fn proxy(&mut self, ui: &mut Ui, shared: &Shared) {
+        ui.horizontal(|ui| {
+            ui.label(shared.tr("proxy.type"));
+            let mut kind = self.draft.proxy_kind();
+            let kinds = [ProxyKind::Socks5, ProxyKind::Socks4, ProxyKind::Http];
+            widgets::choose(ui, "proxy-type", &mut kind, &kinds, 96.0, |k| {
+                shared.tr(&format!("proxy.type.{}", k.id()))
             });
+            if kind != self.draft.proxy_kind() {
+                self.port = kind.default_port().to_string();
+            }
+            self.draft.proxy_type = kind.id().into();
+
+            ui.add_space(6.0);
+            ui.label(shared.tr("proxy.host"));
+            // What the port and its label take is kept free on the right.
+            let port = shared.tr("proxy.port");
+            let rest = widgets::label_width(ui, std::slice::from_ref(&port)) + 84.0;
+            let width = (ui.available_width() - rest).max(60.0);
+            ui.add(widgets::field(&mut self.draft.proxy_host).desired_width(width));
+            ui.add_space(6.0);
+            ui.label(port);
+            ui.add(widgets::field(&mut self.port).desired_width(66.0));
         });
     }
 
@@ -439,76 +512,70 @@ impl SettingsView {
         let kind = self.block(images).kind;
         let service = self.service(kind);
         let offered = self.block(images).offered(&service);
-        egui::Grid::new(id).num_columns(2).show(ui, |ui| {
-            ui.label(shared.tr("settings.service"));
-            let mut selected = kind;
-            combo(
+        let labels = [shared.tr("settings.service"), shared.tr("settings.model")];
+        let width = widgets::label_width(ui, &labels);
+        let [service_label, model_label_text] = labels;
+
+        let mut selected = kind;
+        widgets::row(ui, width, &service_label, |ui| {
+            let field = ui.available_width();
+            widgets::choose(
                 ui,
                 (id, "service"),
                 &mut selected,
                 &sorted_kinds(&shared.i18n),
+                field,
                 |k| kind_name(&shared.i18n, k),
             );
-            ui.end_row();
+        });
 
-            ui.label(shared.tr("settings.model"));
-            ui.horizontal(|ui| {
-                let chosen = &mut self.block(images).model;
-                let label = offered
-                    .iter()
-                    .find(|m| &m.id == chosen)
-                    .map(|m| model_label(&shared.i18n, m))
-                    .unwrap_or_default();
-                egui::ComboBox::from_id_salt((id, "model"))
-                    .width(COMBO_WIDTH)
-                    .truncate()
-                    .selected_text(label)
-                    .show_ui(ui, |ui| {
-                        for model in &offered {
-                            let label = model_label(&shared.i18n, model);
-                            ui.selectable_value(chosen, model.id.clone(), label);
-                        }
-                    });
-
-                let idle = self.block(images).status != Status::Testing;
-                let key = if images {
-                    "settings.model.test.image"
-                } else {
-                    "settings.model.test"
-                };
-                let test = Button::new(theme::icon("mdi2c-connection", 16.0));
-                let model = self.block(images).model.clone();
-                if ui
-                    .add_enabled(idle && !model.is_empty(), test)
-                    .on_hover_text(shared.tr(key))
-                    .clicked()
-                {
-                    if let Some(settings) = self.applied(&shared.i18n) {
-                        self.block(images).status = Status::Testing;
-                        out.push(Command::TestModel {
-                            service: Box::new(self.service(kind)),
-                            settings: Box::new(settings),
-                            model,
-                            images,
-                        });
+        widgets::row(ui, width, &model_label_text, |ui| {
+            let field =
+                ui.available_width() - (widgets::ICON_BUTTON + ui.spacing().item_spacing.x) * 2.0;
+            let chosen = &mut self.block(images).model;
+            let label = offered
+                .iter()
+                .find(|m| &m.id == chosen)
+                .map(|m| model_label(&shared.i18n, m))
+                .unwrap_or_default();
+            widgets::combo(ui, (id, "model"), label, field, |ui| {
+                for model in &offered {
+                    let label = model_label(&shared.i18n, model);
+                    if widgets::item(ui, *chosen == model.id, &label).clicked() {
+                        chosen.clone_from(&model.id);
                     }
                 }
-                let reload = Button::new(theme::icon("mdi2r-refresh", 16.0));
-                if ui
-                    .add(reload)
-                    .on_hover_text(shared.tr("settings.model.reload"))
-                    .clicked()
-                {
-                    self.load_models(images, &shared.i18n, out);
-                }
             });
-            ui.end_row();
 
-            if selected != kind {
-                self.block(images).kind = selected;
-                self.adopt(images);
+            let idle = self.block(images).status != Status::Testing;
+            let key = if images {
+                "settings.model.test.image"
+            } else {
+                "settings.model.test"
+            };
+            let model = self.block(images).model.clone();
+            let ready = idle && !model.is_empty();
+            if widgets::tool_button(ui, ready, "mdi2c-connection", shared.tr(key)).clicked() {
+                if let Some(settings) = self.applied(&shared.i18n) {
+                    self.block(images).status = Status::Testing;
+                    out.push(Command::TestModel {
+                        service: Box::new(self.service(kind)),
+                        settings: Box::new(settings),
+                        model,
+                        images,
+                    });
+                }
+            }
+            let reload = shared.tr("settings.model.reload");
+            if widgets::tool_button(ui, true, "mdi2r-refresh", reload).clicked() {
+                self.load_models(images, &shared.i18n, out);
             }
         });
+
+        if selected != kind {
+            self.block(images).kind = selected;
+            self.adopt(images);
+        }
         let status = match self.block(images).status {
             Status::Loading => shared.tr("settings.model.loading"),
             Status::Failed => shared.tr("settings.model.failed"),
@@ -519,7 +586,8 @@ impl SettingsView {
                 .i18n
                 .format("settings.model.loaded", &[&offered.len().to_string()]),
         };
-        hint(ui, &status);
+        ui.add_space(-5.0);
+        widgets::row(ui, width, "", |ui| widgets::hint(ui, &status));
     }
 
     fn hotkey_row(
@@ -527,6 +595,7 @@ impl SettingsView {
         ui: &mut Ui,
         shared: &Shared,
         slot: Slot,
+        width: f32,
         label: &str,
         out: &mut Vec<Command>,
     ) {
@@ -535,34 +604,24 @@ impl SettingsView {
             Slot::Image => self.draft.image_hotkey(),
             Slot::Held => self.draft.held_hotkey(),
         };
-        ui.horizontal(|ui| {
-            ui.allocate_ui_with_layout(
-                Vec2::new(220.0, 20.0),
-                Layout::left_to_right(Align::Center),
-                |ui| {
-                    ui.set_min_width(220.0);
-                    ui.label(shared.tr(label));
-                },
-            );
+        widgets::row(ui, width, label, |ui| {
             let described = if hotkey.is_assigned() {
                 hotkey.describe()
             } else {
                 shared.tr("settings.hotkey.none")
             };
-            let button = Button::new(described).min_size(Vec2::new(230.0, 0.0));
-            let response = ui.add(button);
+            let field = ui.available_width() - widgets::ICON_BUTTON - ui.spacing().item_spacing.x;
+            // As high as the button beside it.
+            ui.spacing_mut().interact_size.y = widgets::ICON_BUTTON;
+            let response = widgets::wide_button(ui, field, described);
             if response.clicked() {
                 // Otherwise Space or Enter being recorded would press the button again.
                 response.surrender_focus();
                 self.dialog = Some(Dialog::Record(slot));
                 out.push(Command::Record(Some(slot)));
             }
-            let clear = Button::new(theme::icon("mdi2c-close", 14.0));
-            if ui
-                .add(clear)
-                .on_hover_text(shared.tr("settings.hotkey.clear"))
-                .clicked()
-            {
+            let clear = shared.tr("settings.hotkey.clear");
+            if widgets::tool_button(ui, true, "mdi2c-close", clear).clicked() {
                 self.set_slot(slot, Hotkey::NONE);
             }
         });
@@ -571,15 +630,14 @@ impl SettingsView {
     fn actions(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
         let tr = |key: &str| shared.tr(key);
         ui.horizontal(|ui| {
-            if ui
-                .button(tr("settings.reset"))
+            ui.spacing_mut().button_padding.x = 14.0;
+            if widgets::button(ui, tr("settings.reset"))
                 .on_hover_text(tr("settings.reset.hint"))
                 .clicked()
             {
                 self.dialog = Some(Dialog::ConfirmReset);
             }
-            if ui
-                .button(tr("settings.import"))
+            if widgets::button(ui, tr("settings.import"))
                 .on_hover_text(tr("settings.import.hint"))
                 .clicked()
             {
@@ -587,8 +645,7 @@ impl SettingsView {
                     self.dialog = Some(Dialog::ConfirmImport(path));
                 }
             }
-            if ui
-                .button(tr("settings.export"))
+            if widgets::button(ui, tr("settings.export"))
                 .on_hover_text(tr("settings.export.hint"))
                 .clicked()
             {
@@ -599,10 +656,10 @@ impl SettingsView {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(tr("common.cancel")).clicked() {
+                if widgets::button(ui, tr("common.cancel")).clicked() {
                     out.push(Command::Close);
                 }
-                if ui.button(tr("common.save")).clicked() {
+                if widgets::default_button(ui, true, tr("common.save")).clicked() {
                     self.save(&shared.i18n, out);
                 }
             });
@@ -610,24 +667,45 @@ impl SettingsView {
     }
 
     fn show_dialog(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
-        let Some(dialog) = &self.dialog else {
+        let Some(dialog) = &mut self.dialog else {
             return;
         };
         let tr = |key: &str| shared.tr(key);
         let mut close = false;
         let mut confirmed = None;
+        let mut picked = None;
         Modal::new(egui::Id::unique("dialog")).show(ui.ctx(), |ui| {
             ui.set_width(360.0);
             match dialog {
+                Dialog::Colour(target, chosen) => {
+                    ui.label(theme::bold(tr(match target {
+                        ColourOf::Accent => "settings.accentColor.choose",
+                        ColourOf::Icon => "settings.appIconColor.choose",
+                    })));
+                    colour::picker(ui, chosen);
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        if widgets::button(ui, tr("common.cancel")).clicked()
+                            || ui.input(|i| i.key_pressed(Key::Escape))
+                        {
+                            close = true;
+                        }
+                        if widgets::default_button(ui, true, tr("common.ok")).clicked()
+                            || ui.input(|i| i.key_pressed(Key::Enter))
+                        {
+                            picked = Some((*target, colour::to_rgb(*chosen)));
+                            close = true;
+                        }
+                    });
+                }
                 Dialog::Record(slot) => {
-                    ui.label(RichText::new(tr("hotkey.title")).strong());
+                    ui.label(theme::bold(tr("hotkey.title")));
                     ui.label(tr(if *slot == Slot::Held {
                         "hotkey.promptModifier"
                     } else {
                         "hotkey.prompt"
                     }));
                     ui.label(RichText::new(tr("hotkey.waiting")).weak());
-                    if ui.button(tr("common.cancel")).clicked() {
+                    if widgets::button(ui, tr("common.cancel")).clicked() {
                         out.push(Command::Record(None));
                         close = true;
                     }
@@ -638,16 +716,16 @@ impl SettingsView {
                     } else {
                         ("settings.import.confirm.title", "settings.import.confirm")
                     };
-                    ui.label(RichText::new(tr(title)).strong());
+                    ui.label(theme::bold(tr(title)));
                     ui.label(tr(text));
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                         // "No" is what Enter and Escape choose.
-                        let no = ui.button(tr("common.no"));
+                        let no = widgets::button(ui, tr("common.no"));
                         if no.clicked()
                             || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter))
                         {
                             close = true;
-                        } else if ui.button(tr("common.yes")).clicked() {
+                        } else if widgets::button(ui, tr("common.yes")).clicked() {
                             confirmed = Some(match dialog {
                                 Dialog::ConfirmImport(path) => Command::Import(path.clone()),
                                 _ => Command::Reset,
@@ -656,10 +734,10 @@ impl SettingsView {
                     });
                 }
                 Dialog::Info { title, text } => {
-                    ui.label(RichText::new(title).strong());
-                    ui.label(text);
+                    ui.label(theme::bold(title.as_str()));
+                    ui.label(text.as_str());
                     ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        if ui.button(tr("common.ok")).clicked()
+                        if widgets::button(ui, tr("common.ok")).clicked()
                             || ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter))
                         {
                             close = true;
@@ -668,6 +746,9 @@ impl SettingsView {
                 }
             }
         });
+        if let Some((target, value)) = picked {
+            *self.colour(target) = value;
+        }
         if let Some(command) = confirmed {
             out.push(command);
             // The window shows what was there before, so it goes.
@@ -686,41 +767,17 @@ fn file_dialog(shared: &Shared, title: &str) -> rfd::FileDialog {
         .add_filter(shared.tr("settings.transfer.filter"), &["json"])
 }
 
-fn combo<T: PartialEq + Copy>(
-    ui: &mut Ui,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    selected: &mut T,
-    choices: &[T],
-    name: impl Fn(T) -> String,
-) {
-    egui::ComboBox::from_id_salt(id)
-        .width(COMBO_WIDTH)
-        .selected_text(name(*selected))
-        .show_ui(ui, |ui| {
-            for &choice in choices {
-                ui.selectable_value(selected, choice, name(choice));
-            }
-        });
-}
-
-fn colour_button(ui: &mut Ui, colour: &mut u32) -> egui::Response {
-    let mut rgb = [(*colour >> 16) as u8, (*colour >> 8) as u8, *colour as u8];
-    let response = ui.color_edit_button_srgb(&mut rgb);
-    *colour = u32::from_be_bytes([0, rgb[0], rgb[1], rgb[2]]);
-    response
-}
-
-fn section(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
-    ui.add_space(8.0);
-    ui.label(RichText::new(title).strong());
-    ui.group(|ui| {
-        ui.set_width(ui.available_width());
-        add(ui);
-    });
-}
-
-fn hint(ui: &mut Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
+/// Half of the form.
+fn column(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(
+        Vec2::new(COLUMN_WIDTH, 0.0),
+        Layout::top_down(Align::Min),
+        |ui| {
+            ui.set_width(COLUMN_WIDTH);
+            ui.spacing_mut().item_spacing.x = 6.0;
+            add(ui);
+        },
+    );
 }
 
 #[cfg(test)]

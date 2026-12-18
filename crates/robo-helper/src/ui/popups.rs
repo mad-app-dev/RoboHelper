@@ -1,28 +1,50 @@
 //! The small windows of a request: the buttons, the extra text field, the progress,
 //! notifications and errors. Each returns the size its content wants.
 
-use egui::{Align, Button, CentralPanel, Frame, Key, Layout, RichText, Stroke, Ui, Vec2};
+use egui::{Align, CentralPanel, CornerRadius, Frame, Key, Layout, Stroke, Ui, Vec2};
 use robo_core::buttons::ActionButton;
 use robo_core::settings::MiniButtonStyle;
 
-use super::{Command, Shared};
-use crate::theme;
+use super::{widgets, Command, Shared};
+use crate::theme::{self, palette};
 
-const MARGIN: i8 = 8;
-const ICON_BUTTON: f32 = 44.0;
+const PADDING: i8 = 11;
 const COLUMNS: usize = 4;
+const GAP: f32 = 4.0;
 const EXTRA_TEXT_LIMIT: usize = 500;
+/// Windows rounds the corners of a window by this much; elsewhere they stay square.
+const CORNER: u8 = if cfg!(windows) { 8 } else { 0 };
 
 /// Draws the content in a padded panel and measures it.
-fn panel(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> Vec2 {
-    let frame = Frame::central_panel(ui.style()).inner_margin(MARGIN);
+fn panel(ui: &mut Ui, padding: i8, add: impl FnOnce(&mut Ui)) -> Vec2 {
+    let frame = Frame::central_panel(ui.style()).inner_margin(padding);
     CentralPanel::default()
         .frame(frame)
         .show(ui, |ui| {
             let size = ui.vertical(add).response.rect.size();
-            size + Vec2::splat(f32::from(MARGIN) * 2.0)
+            size + Vec2::splat(f32::from(padding) * 2.0)
         })
         .inner
+}
+
+/// The line around a window that has no title bar.
+pub fn outline(ui: &Ui) {
+    let border = palette(ui.ctx()).border;
+    ui.painter().rect_stroke(
+        ui.ctx().content_rect(),
+        CornerRadius::same(CORNER),
+        Stroke::new(1.0, border),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// Lets a window without a title bar be moved by its empty parts. Called before the
+/// content, which then takes the pointer first.
+pub fn drag_area(ui: &Ui, rect: egui::Rect, out: &mut Vec<Command>) {
+    let response = ui.interact(rect, egui::Id::unique("drag"), egui::Sense::drag());
+    if response.drag_started_by(egui::PointerButton::Primary) {
+        out.push(Command::Drag);
+    }
 }
 
 pub struct Mini {
@@ -35,30 +57,23 @@ impl Mini {
             out.push(Command::Close);
         }
         let style = shared.settings.mini_button_style();
-        let outline = Stroke::new(1.0, shared.look.accent());
-        let size = panel(ui, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(4.0);
+        let size = panel(ui, 5, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(GAP);
             if style.is_list() {
-                self.list(ui, style, outline, out);
+                self.list(ui, shared, style, out);
             } else {
-                self.grid(ui, shared, outline, out);
+                self.grid(ui, shared, out);
             }
         });
-        // A frame around the whole window, which has no title bar.
-        let rect = ui.ctx().content_rect();
-        ui.painter()
-            .rect_stroke(rect, 0.0, outline, egui::StrokeKind::Inside);
+        outline(ui);
         size
     }
 
-    fn grid(&self, ui: &mut Ui, shared: &Shared, outline: Stroke, out: &mut Vec<Command>) {
+    fn grid(&self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
         for (row, buttons) in self.buttons.chunks(COLUMNS).enumerate() {
             ui.horizontal(|ui| {
                 for (column, button) in buttons.iter().enumerate() {
-                    let widget = Button::new(theme::icon(&button.icon, 24.0))
-                        .stroke(outline)
-                        .min_size(Vec2::splat(ICON_BUTTON));
-                    let mut response = ui.add(widget);
+                    let mut response = widgets::icon_button(ui, &button.icon, 20.0);
                     if shared.settings.show_tooltips {
                         response = response.on_hover_text(&button.name);
                     }
@@ -70,56 +85,18 @@ impl Mini {
         }
     }
 
-    fn list(&self, ui: &mut Ui, style: MiniButtonStyle, outline: Stroke, out: &mut Vec<Command>) {
-        let font = egui::TextStyle::Button.resolve(ui.style());
-        let widest = self
-            .buttons
-            .iter()
-            .map(|button| {
-                ui.painter()
-                    .layout_no_wrap(button.name.clone(), font.clone(), ui.visuals().text_color())
-                    .size()
-                    .x
-            })
-            .fold(0.0, f32::max);
-        let icon_space = if style.shows_icon() { 28.0 } else { 0.0 };
-        let width = (widest + icon_space + 24.0).max(120.0);
+    fn list(&self, ui: &mut Ui, shared: &Shared, style: MiniButtonStyle, out: &mut Vec<Command>) {
+        let names: Vec<String> = self.buttons.iter().map(|b| b.name.clone()).collect();
+        let icon_space = if style.shows_icon() { 24.0 } else { 0.0 };
+        let width = widgets::label_width(ui, &names) + icon_space + 28.0;
+        let accent = shared.look.accent();
         for (index, button) in self.buttons.iter().enumerate() {
-            let mut text = egui::text::LayoutJob::default();
-            if style.shows_icon() {
-                theme::icon(&button.icon, 18.0).append_to(
-                    &mut text,
-                    ui.style(),
-                    egui::FontSelection::Default,
-                    Align::Center,
-                );
-                RichText::new(format!("  {}", button.name)).append_to(
-                    &mut text,
-                    ui.style(),
-                    egui::FontSelection::Default,
-                    Align::Center,
-                );
+            let response = if style.shows_icon() {
+                let icon = theme::icon(&button.icon, 16.0).color(accent);
+                widgets::wide_button(ui, width, (icon, button.name.clone()))
             } else {
-                RichText::new(&button.name).append_to(
-                    &mut text,
-                    ui.style(),
-                    egui::FontSelection::Default,
-                    Align::Center,
-                );
-            }
-            let response = ui
-                .allocate_ui_with_layout(
-                    Vec2::new(width, 32.0),
-                    Layout::left_to_right(Align::Center).with_main_justify(true),
-                    |ui| {
-                        ui.add(
-                            Button::new(text)
-                                .stroke(outline)
-                                .min_size(Vec2::new(width, 32.0)),
-                        )
-                    },
-                )
-                .inner;
+                widgets::wide_button(ui, width, button.name.clone())
+            };
             if response.clicked() {
                 out.push(Command::Choose(index));
             }
@@ -136,30 +113,34 @@ impl AddText {
         if ui.input(|i| i.key_pressed(Key::Escape)) {
             out.push(Command::Close);
         }
-        panel(ui, |ui| {
+        drag_area(ui, ui.ctx().content_rect(), out);
+        let size = panel(ui, PADDING, |ui| {
             let mut send = false;
             ui.horizontal(|ui| {
+                let close = shared.tr("common.close");
+                if widgets::tool_button(ui, true, "mdi2c-close", close).clicked() {
+                    out.push(Command::Close);
+                }
                 let field = ui.add(
-                    egui::TextEdit::singleline(&mut self.text)
+                    widgets::field(&mut self.text)
                         .char_limit(EXTRA_TEXT_LIMIT)
-                        .font(egui::FontId::proportional(15.5))
-                        .desired_width(420.0),
+                        .desired_width(420.0)
+                        .min_size(Vec2::new(0.0, 28.0)),
                 );
                 // Enter takes the focus away from a single line field.
                 send |= field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 if !field.has_focus() && !send {
                     field.request_focus();
                 }
-                let button = Button::new(theme::icon("mdi2s-send", 20.0));
-                send |= ui
-                    .add(button)
-                    .on_hover_text(shared.tr("addText.send"))
-                    .clicked();
+                let hint = shared.tr("addText.send");
+                send |= widgets::tool_button(ui, true, "mdi2s-send", hint).clicked();
             });
             if send {
                 out.push(Command::SendExtra(std::mem::take(&mut self.text)));
             }
-        })
+        });
+        outline(ui);
+        size
     }
 }
 
@@ -173,32 +154,38 @@ impl Loading {
         if ui.input(|i| i.key_pressed(Key::Escape)) {
             out.push(Command::Close);
         }
-        panel(ui, |ui| {
+        drag_area(ui, ui.ctx().content_rect(), out);
+        let size = panel(ui, PADDING, |ui| {
             ui.set_width(280.0);
-            ui.label(shared.tr(if self.thinking {
-                "loading.thinking"
-            } else {
-                "loading.text"
-            }));
-            indeterminate_bar(ui, Vec2::new(280.0, 6.0), shared);
-            ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                if ui.button(shared.tr("common.close")).clicked() {
-                    out.push(Command::Close);
-                }
+            ui.horizontal(|ui| {
+                ui.label(shared.tr(if self.thinking {
+                    "loading.thinking"
+                } else {
+                    "loading.text"
+                }));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let close = shared.tr("common.close");
+                    if widgets::tool_button(ui, true, "mdi2c-close", close).clicked() {
+                        out.push(Command::Close);
+                    }
+                });
             });
-        })
+            indeterminate_bar(ui, Vec2::new(280.0, 4.0));
+        });
+        outline(ui);
+        size
     }
 }
 
-fn indeterminate_bar(ui: &mut Ui, size: Vec2, shared: &Shared) {
+fn indeterminate_bar(ui: &mut Ui, size: Vec2) {
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let time = ui.input(|i| i.time) as f32;
     let span = rect.width() * 0.3;
     let left = rect.left() + (time * 0.8).fract() * (rect.width() + span) - span;
     let block = egui::Rect::from_x_y_ranges(left..=left + span, rect.y_range()).intersect(rect);
-    ui.painter()
-        .rect_filled(rect, 3.0, ui.visuals().widgets.inactive.bg_fill);
-    ui.painter().rect_filled(block, 3.0, shared.look.accent());
+    let p = palette(ui.ctx());
+    ui.painter().rect_filled(rect, 2.0, p.track);
+    ui.painter().rect_filled(block, 2.0, p.accent);
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_millis(33));
 }
@@ -210,18 +197,15 @@ pub struct Notification {
 
 impl Notification {
     pub fn ui(&self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) -> Vec2 {
-        let size = panel(ui, |ui| {
-            ui.set_max_width(300.0);
-            ui.label(RichText::new(shared.tr("app.name")).strong());
-            ui.add(egui::Label::new(&self.text).wrap().selectable(false));
+        let size = panel(ui, 12, |ui| {
+            ui.set_width(400.0);
+            ui.horizontal(|ui| {
+                ui.label(theme::icon("mdi2r-robot", 24.0).color(shared.look.accent()));
+                ui.label(theme::bold(shared.tr("app.name")));
+            });
+            ui.add(egui::Label::new(&self.text).wrap());
         });
-        let rect = ui.ctx().content_rect();
-        ui.painter().rect_stroke(
-            rect,
-            0.0,
-            Stroke::new(1.0, shared.look.accent()),
-            egui::StrokeKind::Inside,
-        );
+        outline(ui);
         if ui.input(|i| i.pointer.any_click()) {
             out.push(Command::Close);
         }
@@ -239,13 +223,13 @@ impl Message {
         if ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Enter)) {
             out.push(Command::Close);
         }
-        panel(ui, |ui| {
+        panel(ui, PADDING, |ui| {
             ui.set_width(360.0);
             ui.add_space(4.0);
             ui.add(egui::Label::new(&self.text).wrap());
             ui.add_space(8.0);
             ui.with_layout(Layout::top_down(Align::Max), |ui| {
-                if ui.button(shared.tr("common.ok")).clicked() {
+                if widgets::default_button(ui, true, shared.tr("common.ok")).clicked() {
                     out.push(Command::Close);
                 }
             });

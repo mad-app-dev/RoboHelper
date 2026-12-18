@@ -1,14 +1,18 @@
 //! The answer, rendered as Markdown while it arrives.
 
-use egui::{Align, Button, CentralPanel, Frame, Key, Layout, Panel, ScrollArea, Ui, Vec2};
+use egui::{Align, CentralPanel, Frame, Key, Layout, Margin, Panel, ScrollArea, Ui, Vec2};
 use egui_commonmark::{CommonMarkCache, CommonMarkViewer};
 
-use super::{Command, Shared};
-use crate::theme;
+use super::popups::{drag_area, outline};
+use super::{widgets, Command, Shared};
 
-pub const WIDTH: f32 = 620.0;
+pub const WIDTH: f32 = 642.0;
 pub const MIN_HEIGHT: f32 = 80.0;
-const MARGIN: i8 = 10;
+const MARGIN: i8 = 11;
+/// The text stands further in than the buttons.
+const TEXT_MARGIN: i8 = 16;
+/// The strip with the buttons, by which the window is also moved.
+const BAR_HEIGHT: f32 = 52.0;
 
 #[derive(Default)]
 pub struct Response {
@@ -36,14 +40,22 @@ impl Response {
         if ui.input(|i| i.key_pressed(Key::Escape)) {
             out.push(Command::Close);
         }
+        let screen = ui.ctx().content_rect();
+        let bar = egui::Rect::from_min_size(screen.min, Vec2::new(screen.width(), BAR_HEIGHT));
+        drag_area(ui, bar, out);
         let frame = Frame::central_panel(ui.style()).inner_margin(MARGIN);
-        let bar = Panel::top("tools").frame(frame).show(ui, |ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                self.tools(ui, shared, out);
-            });
-        });
+        let bar = Panel::top("tools")
+            .frame(frame)
+            .show_separator_line(false)
+            .show(ui, |ui| self.tools(ui, shared, out));
         let bar_height = bar.response.rect.height();
 
+        let frame = Frame::central_panel(ui.style()).inner_margin(Margin {
+            left: TEXT_MARGIN,
+            right: TEXT_MARGIN,
+            top: 0,
+            bottom: MARGIN,
+        });
         let content = CentralPanel::default().frame(frame).show(ui, |ui| {
             ScrollArea::vertical()
                 .auto_shrink([false, false])
@@ -55,28 +67,33 @@ impl Response {
                 .y
         });
         self.context_menu(ui, shared);
-        bar_height + content.inner + f32::from(MARGIN) * 2.0 + 4.0
+        outline(ui);
+        bar_height + content.inner + f32::from(MARGIN) + 8.0
     }
 
-    /// Laid out from the right, so the order is reversed.
     fn tools(&mut self, ui: &mut Ui, shared: &Shared, out: &mut Vec<Command>) {
         let tool = |ui: &mut Ui, icon: &str, hint: String| {
-            ui.add(Button::new(theme::icon(icon, 18.0)).min_size(Vec2::splat(28.0)))
+            widgets::icon_button(ui, icon, 18.0)
                 .on_hover_text(hint)
                 .clicked()
         };
-        if tool(ui, "mdi2c-close", shared.tr("common.close")) {
-            out.push(Command::Close);
-        }
-        if self.has_source && tool(ui, "mdi2s-swap-horizontal", shared.tr("response.replace")) {
-            out.push(Command::Replace(self.answer.clone()));
-        }
-        if tool(ui, "mdi2c-content-copy", shared.tr("response.copy")) {
-            out.push(Command::CopyAnswer(self.answer.clone()));
-        }
-        if self.has_source && tool(ui, "mdi2s-selection-off", shared.tr("response.deselect")) {
-            out.push(Command::Deselect);
-        }
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            if self.has_source && tool(ui, "mdi2s-selection-off", shared.tr("response.deselect")) {
+                out.push(Command::Deselect);
+            }
+            if tool(ui, "mdi2c-content-copy", shared.tr("response.copy")) {
+                out.push(Command::CopyAnswer(self.answer.clone()));
+            }
+            if self.has_source && tool(ui, "mdi2s-swap-horizontal", shared.tr("response.replace")) {
+                out.push(Command::Replace(self.answer.clone()));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if tool(ui, "mdi2c-close", shared.tr("common.close")) {
+                    out.push(Command::Close);
+                }
+            });
+        });
     }
 
     fn context_menu(&mut self, ui: &mut Ui, shared: &Shared) {
