@@ -42,17 +42,22 @@ pub fn reveal(service: &str, stored: &str) -> String {
         log::warn!("a key protected by Windows has to be entered again");
         return String::new();
     }
-    if !stored.starts_with(KEPT) {
+    // The name it was saved under: a service may have been renamed since.
+    let Some(saved_as) = stored.strip_prefix(KEPT) else {
         return stored.into();
-    }
-    entry(service)
-        .and_then(|entry| {
-            entry
-                .get_password()
-                .map_err(|error| log::warn!("a key could not be read: {error}"))
-                .ok()
-        })
-        .unwrap_or_default()
+    };
+    entry(if saved_as.is_empty() {
+        service
+    } else {
+        saved_as
+    })
+    .and_then(|entry| {
+        entry
+            .get_password()
+            .map_err(|error| log::warn!("a key could not be read: {error}"))
+            .ok()
+    })
+    .unwrap_or_default()
 }
 
 fn socket_path() -> PathBuf {

@@ -27,7 +27,7 @@ picture that was there is restored; a copied list of files, for one, is lost.
 
 ## AI services
 
-LLM7, OpenAI, DeepSeek, Groq, Qwen, Gemini, Claude, LM Studio, and any service that speaks
+LLM7, OpenAI, DeepSeek, Groq, Qwen, Gemini, Anthropic, LM Studio, and any service that speaks
 the OpenAI or the Anthropic protocol, each optionally through a SOCKS or HTTP proxy. The
 AI part lives in its own crate, [ai-bridge](https://github.com/mad-app-dev/ai-bridge).
 
@@ -72,11 +72,10 @@ The answer cannot be put back into another program there; copy it.
 
 ## Not verified
 
-- macOS: built and tested by CI, but the program has never been run on a Mac.
 - Linux: run on Ubuntu 22.04 with a virtual X server and the Openbox window manager, not on
   a GNOME or KDE desktop.
 - Wayland: not run.
-- Claude's real service: no key was available; the protocol was checked against LM Studio's
+- Anthropic's real service: no key was available; the protocol was checked against LM Studio's
   Anthropic compatible endpoint.
 
 ## Files

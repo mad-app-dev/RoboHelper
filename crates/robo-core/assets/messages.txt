@@ -113,14 +113,15 @@ services.apiKey=Key:
 services.apiKey.get=Open %s to get a key
 services.proxy=Connect through the proxy
 services.urlRequired=Enter the service address.
+services.url.reset=Restore the default address: %s
 
 service.type.llm7=LLM7
-service.type.openai=OpenAI API
+service.type.openai=OpenAI
 service.type.deepseek=DeepSeek
 service.type.groq=Groq
 service.type.qwen=Qwen
 service.type.gemini=Gemini
-service.type.claude=Claude
+service.type.anthropic=Anthropic
 
 buttons.title=Buttons
 buttons.windowTitle=RoboHelper - Buttons

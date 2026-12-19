@@ -113,14 +113,15 @@ services.apiKey=Ключ:
 services.apiKey.get=Открыть %s для получения ключа
 services.proxy=Подключаться через прокси
 services.urlRequired=Укажите ссылку на сервис.
+services.url.reset=Вернуть ссылку по умолчанию: %s
 
 service.type.llm7=LLM7
-service.type.openai=OpenAI API
+service.type.openai=OpenAI
 service.type.deepseek=DeepSeek
 service.type.groq=Groq
 service.type.qwen=Qwen
 service.type.gemini=Gemini
-service.type.claude=Claude
+service.type.anthropic=Anthropic
 
 buttons.title=Кнопки
 buttons.windowTitle=RoboHelper - Кнопки

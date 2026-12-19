@@ -64,6 +64,12 @@ impl Services {
         self.warning = false;
     }
 
+    /// Fills in the default address; like any other edit it still has to be saved.
+    fn restore_address(&mut self) {
+        self.url = self.selected.base_url().into();
+        self.warning = false;
+    }
+
     fn changed(&self) -> bool {
         self.current().is_some_and(|s| {
             self.url.trim() != s.url
@@ -123,11 +129,14 @@ impl Services {
         let width = widgets::label_width(ui, &labels);
         let [url_label, key_label] = labels;
         widgets::row(ui, width, &url_label, |ui| {
-            let field = ui.available_width();
-            ui.add_enabled(
-                self.selected.custom_url(),
-                widgets::field(&mut self.url).desired_width(field),
-            );
+            let field = ui.available_width() - widgets::ICON_BUTTON - ui.spacing().item_spacing.x;
+            ui.add(widgets::field(&mut self.url).desired_width(field));
+            let default = self.selected.base_url();
+            let hint = shared.i18n.format("services.url.reset", &[default]);
+            let changed = self.url.trim() != default;
+            if widgets::tool_button(ui, changed, "mdi2r-restore", hint).clicked() {
+                self.restore_address();
+            }
         });
         widgets::row(ui, width, &key_label, |ui| {
             let token = self.selected.token_url();
@@ -176,8 +185,20 @@ mod tests {
         let i18n = I18n::new(Language::English);
         let kinds = sorted_kinds(&i18n);
         assert_eq!(kinds.len(), ProviderKind::ALL.len());
-        assert_eq!(kinds[0], ProviderKind::AnthropicCompatible);
+        assert_eq!(kinds[0], ProviderKind::Anthropic);
         assert!(kinds.iter().all(|k| !kind_name(&i18n, *k).starts_with('?')));
+    }
+
+    #[test]
+    fn restores_the_default_address_of_any_service() {
+        let i18n = I18n::new(Language::English);
+        let mut stored = Service::new(ProviderKind::Groq);
+        stored.url = "http://gateway".into();
+        let mut view = Services::new(vec![stored], &i18n);
+        view.show(ProviderKind::Groq);
+        view.restore_address();
+        assert_eq!(view.url, ProviderKind::Groq.base_url());
+        assert!(view.changed());
     }
 
     #[test]
